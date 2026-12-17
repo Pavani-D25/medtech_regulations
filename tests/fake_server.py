@@ -19,6 +19,7 @@ class FakeServer:
     def __init__(self):
         self.routes: dict[str, Route] = {}
         self.post_routes: dict[str, PostRoute] = {}
+        self.default = None  # optional callable(path, n) for paths without a route
         self.posts: list[tuple[str, dict]] = []
         self.hits: dict[str, int] = defaultdict(int)
         self.times: dict[str, list[float]] = defaultdict(list)
@@ -30,7 +31,12 @@ class FakeServer:
                 server.hits[path] += 1
                 server.times[path].append(time.monotonic())
                 route = server.routes.get(path)
-                status, headers, body = route(server.hits[path]) if route else (404, {}, b"not found")
+                if route:
+                    status, headers, body = route(server.hits[path])
+                elif server.default:
+                    status, headers, body = server.default(self.path, server.hits[path])
+                else:
+                    status, headers, body = 404, {}, b"not found"
                 try:
                     self.send_response(status)
                     for k, v in headers.items():

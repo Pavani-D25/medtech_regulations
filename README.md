@@ -111,6 +111,34 @@ and `medtech/config.py` holds settings in one place.
 - One run per source at a time (PostgreSQL advisory lock); a second run reports `locked` and does nothing.
 - `status` shows relevance counts, windows per status, and any numbers that differ only by "(E)" in the same year.
 
+### CDSCO (`--source cdsco_hub`, `--source cdsco_gazette`)
+
+```powershell
+.venv\Scripts\python -m medtech run --country india --source cdsco_hub      # device hub: 4 tabs + side lists
+.venv\Scripts\python -m medtech run --country india --source cdsco_gazette  # Gazette Notifications page (all years)
+.venv\Scripts\python -m medtech run --country india --source cdsco_hub --limit 5   # first 5 rows per section only
+```
+
+- One GET reads a whole listing (all rows are in the page). Each row's link goes to a small download page whose
+  `<iframe>` is the real file; `cdsco.gov.in` and `www.cdsco.gov.in` are treated as one host.
+- PDFs, Word, Excel, PowerPoint and zip files are stored; text is read from PDFs only (`text_status = not_extracted`
+  for the others). Scanned pages are flagged `needs_ocr`.
+- Titles are kept exactly as listed (`source_item.raw_title`) with a repaired copy in `title_clean`. CDSCO titles can be
+  wrong, so the number, date and subject come from the file text.
+- Only a number that starts a notice (`G.S.R. 102(E).—`) counts as the document's own; a circular that cites a rule
+  never merges into it. A gazette copy already collected from the e-Gazette attaches to the same document (number +
+  notification date). A CDSCO release date is kept as a listing date only, never as the notification date.
+- Types (`notice`, `circular`, `order`, `guidance`, `faq`, `alert`, `classification_list`, `form`, `other`) and draft
+  status come from rules in `india.yaml` (`doc_type_rules`, `draft_rules`); no match gives `other` + `needs_review`.
+
+### Fixing data after a rule change, and manual links
+
+- `reprocess --country india --source <key>` re-reads stored files with the current rules (no download).
+- `link --country india --from "S.O. 877(E)" --from-date 2021-12-23 --to "G.S.R. 918(E)" --to-date 2021-12-31
+  --note "..."` adds a relation confirmed by a person (`origin = manual`); text-derived relations are never changed.
+- Number years follow the gazette **issue** date (`number_year_basis` in `india.yaml`); citations are matched on
+  number + cited date. See `docs/corrections.md` for errors found in the original research files.
+
 ## How the pipeline behaves
 
 - **New or changed?** Each listing row is a `source_item` keyed by (source, source_key). Unchanged rows whose

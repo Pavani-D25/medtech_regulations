@@ -58,8 +58,9 @@ month_names: {Ocotber: 10, Janruary: 1}
 # Reading facts from the gazette text (patterns run on whitespace-flattened text).
 facts:
   # own number follows "NOTIFICATION New Delhi, the <date>" (some files: "Notification New Delhi, 16 February, 2026.")
-  # corrigenda are headed CORRIGENDUM / CORRIGENDA (S.O. 4972-4974(E), 25 Sep 2018; S.O. 4440(E), 28 Oct 2020)
-  number_anchor: '\bNOTIFICATION\b|\bCORRIGEND(?:UM|A)\b|\bNotification(?=\s+New Delhi)'
+  # corrigenda are headed CORRIGENDUM / CORRIGENDA (S.O. 4972-4974(E), 25 Sep 2018; S.O. 4440(E), 28 Oct 2020);
+  # some orders are headed ORDER (G.S.R. 76 of 7 Mar 2018, weekly gazette)
+  number_anchor: '\bNOTIFICATION\b|\bCORRIGEND(?:UM|A)\b|\bORDER\b|\bNotification(?=\s+New Delhi)'
   number_window: 400
   # A notification's own number is followed by ".—" (every sample: "G.S.R. 743(E).— Whereas",
   # "S.O. 6380(E).— In exercise"); cited numbers are followed by ", dated". One file can hold several.
@@ -71,14 +72,14 @@ facts:
   # nominees whose job titles mention medical devices, as in S.O. 3(E) of 27 Dec 2024)
   lead_chars: 600
   lead_end: '(?i)\bnamely\b|;|:-'
-  notification_marker: '\bNOTIFICATIONS?\b|\bCORRIGEND(?:UM|A)\b|\bNotification(?=\s+New Delhi)'   # more headings than read -> review
+  notification_marker: '\bNOTIFICATIONS?\b|\bCORRIGEND(?:UM|A)\b|\bORDER\b|\bNotification(?=\s+New Delhi)'   # more headings than read -> review
   dates:
     notification_date:
       # Spellings seen in the PDFs (2017-2026): "the 14th August, 2026", "16 February, 2026", "27th March , 2025",
       # "the 17th, June 2020", "New Delhi , the 18th", "the 6thAugust, 2020", "the13th September", "the, 21st
       # November", "8th the February"; and month first: "April 20th, 2018".
-      - '(?:New Delhi|NEW DELHI)\s*,?\s*(?:the\s*,?\s*)?(?P<day>\d{1,2})(?:st|nd|rd|th)?\s*,?\s*(?:the\s+)?(?P<month>[A-Za-z]{3,10})\.?\s*,?\s*(?P<year>\d{4})'
-      - '(?:New Delhi|NEW DELHI)\s*,?\s*(?:the\s+)?(?P<month>[A-Za-z]{3,10})\.?\s+(?P<day>\d{1,2})(?:st|nd|rd|th)?\s*,?\s*(?P<year>\d{4})'
+      - &date_day_first '(?:New Delhi|NEW DELHI)\s*,?\s*(?:the\s*,?\s*)?(?P<day>\d{1,2})(?:st|nd|rd|th)?\s*,?\s*(?:the\s+)?(?P<month>[A-Za-z]{3,10})\.?\s*,?\s*(?P<year>\d{4})'
+      - &date_month_first '(?:New Delhi|NEW DELHI)\s*,?\s*(?:the\s+)?(?P<month>[A-Za-z]{3,10})\.?\s+(?P<day>\d{1,2})(?:st|nd|rd|th)?\s*,?\s*(?P<year>\d{4})'
   draft_markers:                           # checked first: drafts also contain "These rules may be called"
     - '(?i)the following draft of certain rules'
     - '(?i)draft rules shall be taken into consideration'
@@ -190,19 +191,52 @@ sources:
   - key: cdsco_hub
     name: CDSCO Medical Device & Diagnostics hub
     base_url: https://cdsco.gov.in/opencms/opencms/en/Medical-Device-Diagnostics/Medical-Device-Diagnostics/
-    scraper: null
-    default_doc_type: notice
-    options:
-      tabs: {tab1: Alerts, tab2: News, tab3: Public Notices, tab4: Gazette Notifications}
-      download_via_iframe: true            # download_file_division.jsp?num_id=... -> <iframe src> -> PDF
+    scraper: medtech.sources.india.cdsco:CdscoHubSource
+    options: &cdsco_options
+      canonical_host: cdsco.gov.in          # www.cdsco.gov.in serves the same files
+      tabs: [Alerts, News, Public Notices, Gazette Notifications]
+      side_lists: [Processes, Guideline, Approved Data]
+      file_types: [pdf, doc, docx, xls, xlsx, ppt, pptx, zip]   # stored; text is read from PDFs only
+      # if an iframe's file path 404s, try it under these prefixes (the server must return the file; nothing is
+      # assumed): G.S.R. 1074(E) of 30 Oct 2018 points to /UploadCDSCOWeb/... instead of /opencms/resources/...
+      iframe_fallback_prefixes: [/opencms/resources]
+    # CDSCO notices only CITE G.S.R./S.O. numbers: a number counts as the document's own only when it starts a
+    # notice ("G.S.R. 102(E).—"), so a circular quoting a rule is never merged into that rule.
+    facts: &cdsco_facts
+      number_mode: strict
+      dates:
+        notification_date:
+          - *date_day_first
+          - *date_month_first
+          # CDSCO letters and notices print their own date as "Dated: 08.05.2023" / "Date: 01 NOV 2017" (with a
+          # colon); citations read "dated 31.01.2017" without one and must not become the document's date.
+          - '(?i)\bDated?\s*:\s*(?P<day>\d{1,2})(?:st|nd|rd|th)?[\s./-]+(?P<month>\d{1,2}|[A-Za-z]{3,10})[\s.,/-]+(?P<year>\d{4})\b'
+    # Type from the title, the opening text and the hub section; first match wins; none -> 'other' + needs_review.
+    doc_type_rules: &cdsco_types
+      - {type: alert, section: [Alerts]}
+      - {type: alert, title: '(?i)\balert\b'}
+      - {type: classification_list, title: '(?i)classif'}
+      - {type: faq, title: '(?i)\bFAQs?\b|frequently\s+asked'}
+      - {type: form, title: '(?i)\bforms?\b|\bchecklist\b|specimen|proforma|\bformat\b'}
+      - {type: guidance, title: '(?i)guidance|guideline|handbook|\bSOP\b|standard operating'}
+      - {type: circular, title: '(?i)\bcircular\b', text: '(?i)^\W*(?:\S+\s+){0,30}?circular\b'}
+      - {type: order, title: '(?i)\border\b|office\s+memorandum|\bO\.?M\.?\b'}
+      - {type: notice, title: '(?i)\bnotice\b|inviting\s+comments|notification|\bregarding\b|reg\.'}
+      - {type: notice, text: '(?i)\bnotice\b'}
+    draft_rules: &cdsco_drafts
+      - {title: '(?i)^\W*draft\b'}
+      - {title: '(?i)\bdraft\b.*\b(?:comments?|stakeholders?|suggestions?)\b'}
+      - {text: '(?i)\bdraft\b.{0,120}\b(?:stakeholder|public)\s+comments?'}
   - key: cdsco_gazette
     name: CDSCO Gazette Notifications page
     base_url: https://www.cdsco.gov.in/opencms/opencms/en/Notifications/Gazette-Notifications/
-    scraper: null
-    default_doc_type: gazette_notification
-    options:
-      role: cross_check                    # titles can be wrong (269/270 swapped); file text wins
-      download_via_iframe: true
+    scraper: medtech.sources.india.cdsco:CdscoGazetteSource
+    expects_number: true                    # gazette copies should carry a G.S.R./S.O. number
+    options: *cdsco_options
+    facts: *cdsco_facts
+    doc_type_rules: *cdsco_types
+    draft_rules: *cdsco_drafts
+    # titles can be wrong (269(E)/270(E) swapped): number, date and subject come from the file text
   - key: cdsco_classification
     name: CDSCO risk-classification lists
     base_url: https://www.cdsco.gov.in/opencms/resources/UploadCDSCOWeb/2018/UploadPublic_NoticesFiles/

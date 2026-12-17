@@ -274,7 +274,7 @@ class Pipeline:
             f = s.scalar(select(File).where(File.sha256 == digest))
             if f is None:
                 f = File(sha256=digest, path=rel, size_bytes=len(data), mime_type=mime, text_status="not_extracted",
-                         original_name=item.original_name, source_url=item.url)
+                         original_name=item.original_name, source_url=item.context.get("file_url") or item.url)
                 s.add(f)
                 s.flush()
                 if ext == "pdf":
@@ -343,6 +343,9 @@ class Pipeline:
                     for d in before:
                         d.review_status, d.review_notes = "auto", None
                         d.relevance = d.relevance_evidence = d.relevance_keywords = None
+                        if d.number is None:  # everything about an unnumbered document comes from this file
+                            d.notification_date = d.is_draft = d.doc_type = d.title = d.issuing_body = None
+                            d.effective_date = d.comment_deadline = None
                     s.flush()
                     after = self._ingest_file(s, country_id, src_cfg, item, si, f, counts)
                     for d in before:

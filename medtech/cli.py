@@ -81,7 +81,7 @@ def cmd_run(args) -> int:
         return 2
     http = HttpClient(HttpConfig.from_dict({**(cfg.get("http") or {}), **(src_cfg.get("http") or {})}))
     params = {"mode": "daily" if args.daily else "backfill", "date_from": args.date_from, "date_to": args.date_to,
-              "force": args.force, "search": args.search}
+              "force": args.force, "search": args.search, "limit_per_section": args.limit}
     source = load_scraper(src_cfg["scraper"])(cfg, src_cfg, http, {k: v for k, v in params.items() if v})
     r = pipe.run_source(source, refetch=args.refetch)
     _print_result(r)
@@ -211,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--to", dest="date_to", help="backfill end, YYYY-MM-DD")
     a.add_argument("--force", action="store_true", help="re-read windows already finished")
     a.add_argument("--search", help="run only this configured search")
+    a.add_argument("--limit", type=int, help="only the first N items of each listing section (staged testing)")
     a.set_defaults(fn=cmd_run)
     a = sub.add_parser("import-folder", help="load local files through the pipeline")
     a.add_argument("--country", required=True)
