@@ -6,6 +6,10 @@ applies them. Unknown values stay None. Patterns run on whitespace-flattened tex
     facts:
       number_anchor: '...'           # optional regex; the document's own number is the first one after it
       number_window: 400             # chars after the anchor to look in (default 400)
+      own_number_follow: '...'       # optional regex tried right after a number: if it matches, that number
+                                     # STARTS a notification (e.g. "No. 1.- In exercise"). A file with several
+                                     # such numbers holds several notifications; each gets its own facts.
+      own_number_lookback: 400       # chars before an own number that belong to it (heading, date)
       dates:
         notification_date: ['...']   # each needs (?P<day>) (?P<month>) (?P<year>); month = name or number
         effective_date: ['...']      # optional, same shape
@@ -72,6 +76,7 @@ class Facts:
     title: str | None = None
     extra: dict = field(default_factory=dict)
     relations: list[Relation] = field(default_factory=list)
+    segment_text: str = ""  # the part of the file this notification occupies (whole text if not split)
 
     @property
     def year(self) -> int | None:
@@ -95,6 +100,8 @@ class FactExtractor:
                           None if isinstance(v, str) else v.get("when"))
                       for k, v in (self.cfg.get("extra") or {}).items()}
         self.relations = [(r, re.compile(r["pattern"])) for r in self.rel_cfg]
+        self.follow = re.compile(self.cfg["own_number_follow"]) if self.cfg.get("own_number_follow") else None
+        self.lookback = int(self.cfg.get("own_number_lookback", 400))
 
     def _date(self, pats: list[re.Pattern], text: str, start: int = 0) -> date | None:
         for p in pats:
@@ -114,17 +121,65 @@ class FactExtractor:
                 start = m.end()
         window = text[start:start + int(self.cfg.get("number_window", 400))]
         hit = self.numbers.first(window)
-        if hit is None and start:
+        if hit is None:  # no anchor, or nothing right after it: first number anywhere in the text
             hit = self.numbers.first(text)
-            return hit, start
         return hit, start
+
+    def own_numbers(self, text: str) -> list[NumberMatch]:
+        """Numbers that start a notification (per own_number_follow), first occurrence of each."""
+        if not self.follow:
+            return []
+        out, seen = [], set()
+        for n in self.numbers.find_all(text):
+            if self.follow.match(text, n.end) and (n.series, n.number) not in seen:
+                seen.add((n.series, n.number))
+                out.append(n)
+        return out
+
+    def facts_all(self, raw_text: str) -> list[Facts]:
+        """One Facts per notification in the file. Files without a recognisable notification start give one Facts
+        for the whole text (the classic single-document reading)."""
+        text = flatten(raw_text)
+        own = self.own_numbers(text)
+        if len(own) <= 1:
+            return [self.facts(raw_text)]
+        # each notification starts at its heading (the anchor just before its number), else at the number
+        starts = []
+        for i, n in enumerate(own):
+            lo = max(own[i - 1].end if i else 0, n.start - self.lookback)
+            heads = list(self.anchor.finditer(text, lo, n.start)) if self.anchor else []
+            starts.append(heads[-1].start() if heads else (0 if i == 0 else n.start))
+        starts[0] = 0  # anything before the first notification (title page, Hindi version) belongs to it
+        out = []
+        for i, n in enumerate(own):
+            end = starts[i + 1] if i + 1 < len(own) else len(text)
+            out.append(self._segment_facts(text, starts[i], n, end))
+        return out
+
+    def _segment_facts(self, text: str, start: int, n: NumberMatch, end: int) -> Facts:
+        seg = text[start:end]
+        f = Facts(number=n, segment_text=seg)
+        before = [m for p in self.dates.get("notification_date", []) for m in p.finditer(text, start, n.start)]
+        if before:
+            m = max(before, key=lambda x: x.start())
+            f.notification_date = make_date(m.group("day"), m.group("month"), m.group("year"), self.month_names)
+        if f.notification_date is None:
+            f.notification_date = self._date(self.dates.get("notification_date", []), seg)
+        self._fill(f, seg, text)
+        return f
 
     def facts(self, raw_text: str) -> Facts:
         text = flatten(raw_text)
-        f = Facts()
-        f.number, start = self.own_number(text)
+        f = Facts(segment_text=text)
+        own = self.own_numbers(text)
+        f.number, start = (own[0], max(0, own[0].start - self.lookback)) if own else self.own_number(text)
         f.notification_date = self._date(self.dates.get("notification_date", []), text, start) or \
             self._date(self.dates.get("notification_date", []), text)
+        self._fill(f, text, text)
+        return f
+
+    def _fill(self, f: Facts, text: str, whole: str) -> None:
+        """Draft status, issuing body, title, extras and relations from `text` (body falls back to `whole`)."""
         f.effective_date = self._date(self.dates.get("effective_date", []), text)
         f.comment_deadline = self._date(self.dates.get("comment_deadline", []), text)
         if any(p.search(text) for p in self.draft):
@@ -132,7 +187,7 @@ class FactExtractor:
         elif any(p.search(text) for p in self.final):
             f.is_draft = False
         for p in self.body:
-            m = p.search(text)
+            m = p.search(text) or p.search(whole)
             if m:
                 f.issuing_body = m.group("body").strip(" ,")
                 break
@@ -148,7 +203,6 @@ class FactExtractor:
             if m:
                 f.extra[name] = m.group("value")
         f.relations = self.find_relations(text)
-        return f
 
     def find_relations(self, text: str) -> list[Relation]:
         out = []

@@ -27,24 +27,39 @@ number_series:
     doc_type: rule
     patterns:
       - '\bG\s*\.\s*S\s*\.\s*R\b\s*\.?\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*E\s*\)|E\b)?'
-      - '\bGSR\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*E\s*\)|E\b)'
+      - '\bGSR\s*\.?\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*E\s*\)|E\b)'   # also "GSR. 12(E)"
     suffixes: {E: "(E)"}
   - key: SO
     display: "S.O. {number}"
     doc_type: order
     patterns:
       - '\bS\s*\.\s*O\b\s*\.?\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*E\s*\)|E\b)?'
-      - '\bSO\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*E\s*\)|E\b)'
+      - '\bSO\s*\.?\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*E\s*\)|E\b)'    # also "SO. 5041(E)" (Nov 2023)
     suffixes: {E: "(E)"}
+
+# Month misspellings printed in real notifications (exact strings only; e.g. S.O. 3772(E) of 21 Oct 2019 says
+# "Ocotber", G.S.R. 64(E) of 30 Jan 2023 says "Janruary"). Anything else unreadable stays NULL.
+month_names: {Ocotber: 10, Janruary: 1}
 
 # ---------------------------------------------------------------------------------------------------------------
 # Reading facts from the gazette text (patterns run on whitespace-flattened text).
 facts:
-  number_anchor: 'NOTIFICATION'           # own number follows "NOTIFICATION New Delhi, the <date>"
+  # own number follows "NOTIFICATION New Delhi, the <date>" (some files: "Notification New Delhi, 16 February, 2026.")
+  number_anchor: '\bNOTIFICATION\b|\bNotification(?=\s+New Delhi)'
   number_window: 400
+  # A notification's own number is followed by ".—" (every sample: "G.S.R. 743(E).— Whereas",
+  # "S.O. 6380(E).— In exercise"); cited numbers are followed by ", dated". One file can hold several.
+  # The dash can follow "(E)" directly ("S.O. 3769(E)— In exercise", Aug 2025); a plain hyphen needs the dot.
+  own_number_follow: '\s*\.?\s*[—–―‒]|\s*\.\s*-{1,2}|\s*\.\s+(?=(?:Whereas|WHEREAS|In exercise|IN EXERCISE|The following|In pursuance|In supersession)\b)'
+  own_number_lookback: 400
+  notification_marker: '\bNOTIFICATIONS?\b|\bNotification(?=\s+New Delhi)'   # more headings than read -> review
   dates:
     notification_date:
-      - '(?:New Delhi|NEW DELHI),?\s*(?:the\s+)?(?P<day>\d{1,2})(?:st|nd|rd|th)?\s+(?P<month>[A-Za-z]+)\.?,?\s*(?P<year>\d{4})'
+      # Spellings seen in the PDFs (2017-2026): "the 14th August, 2026", "16 February, 2026", "27th March , 2025",
+      # "the 17th, June 2020", "New Delhi , the 18th", "the 6thAugust, 2020", "the13th September", "the, 21st
+      # November", "8th the February"; and month first: "April 20th, 2018".
+      - '(?:New Delhi|NEW DELHI)\s*,?\s*(?:the\s*,?\s*)?(?P<day>\d{1,2})(?:st|nd|rd|th)?\s*,?\s*(?:the\s+)?(?P<month>[A-Za-z]{3,10})\.?\s*,?\s*(?P<year>\d{4})'
+      - '(?:New Delhi|NEW DELHI)\s*,?\s*(?:the\s+)?(?P<month>[A-Za-z]{3,10})\.?\s+(?P<day>\d{1,2})(?:st|nd|rd|th)?\s*,?\s*(?P<year>\d{4})'
   draft_markers:                           # checked first: drafts also contain "These rules may be called"
     - '(?i)the following draft of certain rules'
     - '(?i)draft rules shall be taken into consideration'
@@ -65,7 +80,22 @@ facts:
 relations:
   - type: finalised_as
     ref_side: from
-    pattern: '(?i)(?P<evidence>Whereas,? )?(?:a |the )?draft of certain rules.{0,400}?vide (?:number|No\.?)\s*(?P<ref>[GS][^,]{2,30}?)\s*,?\s*dated the (?P<ref_day>\d{1,2})(?:st|nd|rd|th)?\s+(?P<ref_month>[A-Za-z]+),?\s*(?P<ref_year>\d{4})'
+    # also "vide notification of the Government of India in the Ministry ... number G.S.R. 729(E), dated the
+    # 12th October, 2021" (G.S.R. 19(E) of 18 Jan 2022)
+    pattern: '(?i)(?P<evidence>Whereas,? )?(?:a |the )?draft of certain rules.{0,400}?vide (?:notification\b[^;]{0,250}?)?(?:number|No\.?)\s*(?P<ref>[GS][^,]{2,30}?)\s*,?\s*dated (?:the )?(?P<ref_day>\d{1,2})(?:st|nd|rd|th)?\s+(?P<ref_month>[A-Za-z]+),?\s*(?P<ref_year>\d{4})'
+
+# ---------------------------------------------------------------------------------------------------------------
+# Relevance: is a document about medical devices? Decided from the file text, never the listing title.
+#   in_scope: a strong phrase; needs_review: only a weak word, or no readable text; out_of_scope: neither.
+# The Hindi phrase for "medical device" is not verified, so it is only a weak signal.
+relevance:
+  strong:
+    - '(?i)\bmedical\s+devices?\b'
+    - '(?i)\bin[\s-]*vitro\s+diagnostics?\b'
+  weak:
+    - '(?i)\bdevices?\b'
+    - 'चिकित्सा\s*(?:उपकरण|युक्ति)'
+  min_text_chars: 200
 
 # ---------------------------------------------------------------------------------------------------------------
 # Sources. `scraper: null` = declared but not built yet (step 3). Options record what step 1 found live.
@@ -73,18 +103,45 @@ sources:
   - key: egazette
     name: e-Gazette of India
     base_url: https://egazette.gov.in/
-    scraper: null
+    scraper: medtech.sources.india.egazette:EGazetteSource
     default_doc_type: gazette_notification
+    expects_number: true                   # every gazette notification has a G.S.R./S.O. number
     options:
-      search_form: SearchCategory          # "Search by Gazette Category": ministry + part/section + date range
-      category: Extra Ordinary
-      ministry_value: "27"                 # Ministry of Health and Family Welfare
-      part_section_values: {"Part II-Section 3-Sub-Section (i)": "8", "Part II-Section 3-Sub-Section (ii)": "9"}
+      # Searches via "Search by Gazette Category" (category + ministry + part/section + date range). Add a
+      # ministry or part by adding an entry; values are the site's dropdown values (read live 17 Dec 2026).
+      # The date range filters on the ISSUE date (checked live: 19-Aug-2026 finds items published 21-Aug).
+      # Postbacks need a Referer header (otherwise error.aspx); medtech/sources/india/egazette_session.py.
+      searches:
+        - key: mohfw_3i
+          category: Extra Ordinary
+          ministry_value: "27"
+          ministry_label: Ministry of Health and Family Welfare
+          part_value: "8"
+          part_label: Part II-Section 3-Sub-Section (i)
+        - key: mohfw_3ii
+          category: Extra Ordinary
+          ministry_value: "27"
+          ministry_label: Ministry of Health and Family Welfare
+          part_value: "9"
+          part_label: Part II-Section 3-Sub-Section (ii)
+        - key: moh_300_3ii                 # "Ministry of Health" (300), checked 17 Dec 2026: 7 items in total,
+          enabled: false                   # all 2021-22 AIIMS board appointments; nothing in 3(i)
+          category: Extra Ordinary
+          ministry_value: "300"
+          ministry_label: Ministry of Health
+          part_value: "9"
+          part_label: Part II-Section 3-Sub-Section (ii)
+      start_date: "2017-01-01"
+      daily_lookback_days: 45              # daily mode re-reads this many days; windows settle after it
+      window_attempts: 3
       date_format: "%d-%b-%Y"
-      needs_referer: true                  # postbacks without Referer land on error.aspx
-      gazette_id_pattern: 'CG-DL-E-(?P<dd>\d{2})(?P<mm>\d{2})(?P<yyyy>\d{4})-(?P<id>\d{5,7})'
-      pdf_url_template: "https://egazette.gov.in/WriteReadData/{yyyy}/{id}.pdf"
-      keywords: ["Medical Device", "Medical Devices", "in vitro diagnostic"]
+      # Gazette id column: "CG-DL-E-21082026-275637", or "NOT available ( 173925 )" on older rows
+      gazette_id_patterns:
+        - 'CG-[A-Z]{2}-[A-Z]-(?P<dd>\d{2})(?P<mm>\d{2})(?P<yyyy>\d{4})-(?P<id>\d{5,7})'
+        - 'NOT\s+available\s*\(\s*(?P<id>\d{5,7})\s*\)'
+      pdf_url_template: "WriteReadData/{year}/{id}.pdf"   # relative to base_url
+      viewer_path: ViewPDF.aspx            # after the row's download button; embeds ../WriteReadData/<y>/<id>.pdf
+      viewer_pdf_pattern: 'WriteReadData/\d{4}/[^"''<>]+?\.pdf'
   - key: cdsco_hub
     name: CDSCO Medical Device & Diagnostics hub
     base_url: https://cdsco.gov.in/opencms/opencms/en/Medical-Device-Diagnostics/Medical-Device-Diagnostics/

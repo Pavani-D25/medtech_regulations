@@ -18,17 +18,20 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from medtech.core.checkpoints import CheckpointStore
 from medtech.core.extract import FactExtractor, Facts
 from medtech.core.http import SourceBlocked
 from medtech.core.numbers import NumberMatch, NumberNormaliser
+from medtech.core.relevance import RelevanceClassifier, stronger
 from medtech.core.storage import FileStore, is_expected_type, sniff
-from medtech.core.text import extract_pdf
+from medtech.core.text import extract_pdf, flatten
 from medtech.db.models import (
     Country,
     Document,
@@ -43,6 +46,8 @@ from medtech.db.models import (
 from medtech.sources.base import BaseSource, ListedItem
 
 log = logging.getLogger(__name__)
+LOCK_NAMESPACE = 7311  # first key of pg_advisory_lock(namespace, source_id)
+HINT_KEYS = ("number_hint", "notification_date_hint", "issue_date", "publish_date")
 
 
 def now() -> datetime:
@@ -63,6 +68,13 @@ def listing_hash(item: ListedItem) -> str:
 
 class ItemFailed(RuntimeError):
     pass
+
+
+def _no_hints(item: ListedItem) -> ListedItem:
+    """The same row without number/date hints (used when one file holds several notifications)."""
+    from dataclasses import replace
+
+    return replace(item, number_hint=None, notification_date_hint=None)
 
 
 @dataclass
@@ -112,6 +124,7 @@ class Pipeline:
         self.store = store
         self.numbers = NumberNormaliser(country_cfg["number_series"])
         self.extractor = FactExtractor(country_cfg, self.numbers)
+        self.relevance = RelevanceClassifier(country_cfg)
 
     # -- run ------------------------------------------------------------------------------------------------------
     def run_source(self, source: BaseSource, refetch: bool = False) -> RunResult:
@@ -119,33 +132,64 @@ class Pipeline:
             country = sync_country(s, self.cfg)
             src_cfg = next((x for x in self.cfg.get("sources") or [] if x["key"] == source.key), source.cfg)
             src = ensure_source(s, country, src_cfg)
+            s.commit()
+            country_id, source_id = country.id, src.id
+
+        # one run per source at a time: a session-level PostgreSQL advisory lock, held on its own connection
+        lock_conn = self.sessions.kw["bind"].connect()
+        if not lock_conn.execute(select(func.pg_try_advisory_lock(LOCK_NAMESPACE, source_id))).scalar():
+            lock_conn.close()
+            return RunResult(0, "locked", {}, f"source {source.key} is already running (advisory lock held)")
+        try:
+            return self._run_locked(source, refetch, country_id, source_id)
+        finally:
+            lock_conn.execute(select(func.pg_advisory_unlock(LOCK_NAMESPACE, source_id)))
+            lock_conn.close()
+
+    def _run_locked(self, source: BaseSource, refetch: bool, country_id: int, source_id: int) -> RunResult:
+        with self.sessions() as s:
             # a run left 'running' by a crash is closed as interrupted; its items are simply picked up again
-            for old in s.scalars(select(ScrapeRun).where(ScrapeRun.source_id == src.id, ScrapeRun.status == "running")):
+            for old in s.scalars(select(ScrapeRun).where(ScrapeRun.source_id == source_id, ScrapeRun.status == "running")):
                 old.status, old.finished_at = "interrupted", now()
-            run = ScrapeRun(source_id=src.id, status="running")
+            run = ScrapeRun(source_id=source_id, status="running")
             s.add(run)
             s.commit()
-            run_id, country_id, source_id = run.id, country.id, src.id
+            run_id = run.id
+        source.checkpoints = CheckpointStore(self.sessions, source_id, run_id)
 
         counts = dict(items_found=0, items_new=0, items_changed=0, items_unchanged=0, items_failed=0,
-                      files_new=0, documents_new=0)
+                      files_new=0, documents_new=0, items_retried=0)
         status, error = "success", None
+        seen: set[str] = set()
+
+        def one(item: ListedItem) -> None:
+            try:
+                self._process(source, item, run_id, country_id, source_id, refetch, counts)
+            except SourceBlocked:
+                raise
+            except Exception as e:  # noqa: BLE001  one bad item must not stop the rest
+                counts["items_failed"] += 1
+                log.warning("%s: item %s failed: %s", source.key, item.source_key, e)
+
         try:
             for item in source.list_items():
                 counts["items_found"] += 1
-                try:
-                    self._process(source, item, run_id, country_id, source_id, refetch, counts)
-                except SourceBlocked:
-                    raise
-                except Exception as e:  # noqa: BLE001  one bad item must not stop the rest
-                    counts["items_failed"] += 1
-                    log.warning("%s: item %s failed: %s", source.key, item.source_key, e)
+                seen.add(item.source_key)
+                one(item)
+            # earlier failures that this run did not list again (e.g. their window was already complete)
+            if source.retry_unlisted:
+                for item in self._unfinished(source_id, seen):
+                    counts["items_retried"] += 1
+                    one(item)
         except SourceBlocked as e:
             status, error = "blocked", str(e)
         except Exception as e:  # noqa: BLE001  listing itself failed
             status, error = "failed", f"{type(e).__name__}: {e}"
         if status == "success" and counts["items_failed"]:
-            status = "failed" if counts["items_failed"] == counts["items_found"] else "partial"
+            total = counts["items_found"] + counts["items_retried"]
+            status = "failed" if counts["items_failed"] == total else "partial"
+        if status == "success" and getattr(source, "window_errors", None):
+            status, error = "partial", "; ".join(source.window_errors)[:4000]
 
         with self.sessions() as s:
             self.resolve_pending_relations(s, country_id)
@@ -155,6 +199,25 @@ class Pipeline:
             run.status, run.error, run.finished_at = status, error, now()
             s.commit()
         return RunResult(run_id, status, counts, error)
+
+    def _unfinished(self, source_id: int, seen: set[str]) -> list[ListedItem]:
+        """Rebuild ListedItems for pending/failed rows not listed in this run, from what was stored."""
+        with self.sessions() as s:
+            rows = s.scalars(select(SourceItem).where(SourceItem.source_id == source_id,
+                                                      SourceItem.download_status.in_(("pending", "failed")))).all()
+        return [self._item_from_row(si) for si in rows if si.source_key not in seen]
+
+    @staticmethod
+    def _item_from_row(si: SourceItem) -> ListedItem:
+        """Rebuild the ListedItem a stored listing row came from (same change-check hash as the original)."""
+        raw = dict(si.raw or {})
+        return ListedItem(
+            source_key=si.source_key, url=si.url, raw_title=si.raw_title, raw_dates=si.raw_dates or {},
+            raw={k: v for k, v in raw.items() if k not in HINT_KEYS and not k.startswith("_")},
+            context=raw.get("_context") or {}, expected_type=raw.get("_expected_type", "pdf"),
+            number_hint=raw.get("number_hint"), notification_date_hint=raw.get("notification_date_hint"),
+            issue_date=raw.get("issue_date"), publish_date=raw.get("publish_date"),
+            original_name=raw.get("_original_name"))
 
     # -- one item -------------------------------------------------------------------------------------------------
     def _process(self, source: BaseSource, item: ListedItem, run_id: int, country_id: int, source_id: int,
@@ -174,11 +237,13 @@ class Pipeline:
                     self._copy_listing(si, item)
                     si.listing_hash, si.last_changed = h, now()
                     counts["items_changed"] += 1
-                elif si.download_status == "ok" and not refetch:
-                    si.last_run_id = run_id
-                    counts["items_unchanged"] += 1
-                    s.commit()
-                    return
+                else:
+                    si.raw = {**(si.raw or {}), "_context": item.context}  # how to reach the row today
+                    if si.download_status == "ok" and not refetch:
+                        si.last_run_id = run_id
+                        counts["items_unchanged"] += 1
+                        s.commit()
+                        return
             si.last_run_id = run_id
             s.commit()  # listing state is saved before any download
             si_id = si.id
@@ -217,26 +282,112 @@ class Pipeline:
                         s.add(FilePage(file_id=f.id, page_no=p.page_no, text=p.text, char_count=p.char_count,
                                        has_text=p.has_text, needs_ocr=p.needs_ocr))
                 counts["files_new"] += 1
-            text = "\n".join(s.scalars(select(FilePage.text).where(FilePage.file_id == f.id)
-                                       .order_by(FilePage.page_no)))
-            facts = self.extractor.facts(text) if text.strip() else Facts()
+            self._ingest_file(s, country_id, source.cfg, item, si, f, counts)
+            si.download_status, si.download_error = "ok", None
+            s.commit()
 
-            doc, created = self._resolve_document(s, country_id, facts, item, si, f, source.cfg.get("default_doc_type"))
+    def _ingest_file(self, s: Session, country_id: int, source_cfg: dict, item: ListedItem, si: SourceItem,
+                     f: File, counts: dict) -> list[Document]:
+        """Read every notification in the file's stored text and record documents, relevance and relations."""
+        text = "\n".join(s.scalars(select(FilePage.text).where(FilePage.file_id == f.id).order_by(FilePage.page_no)))
+        facts_list = self.extractor.facts_all(text) if text.strip() else [Facts()]
+        file_notes = self._file_notes(text, facts_list, source_cfg)
+        docs: list[Document] = []
+        for facts in facts_list:
+            use_hints = len(facts_list) == 1  # listing hints describe one row; never pin them on a 2nd notice
+            doc, created = self._resolve_document(s, country_id, facts, item if use_hints else _no_hints(item),
+                                                  si, f, source_cfg.get("default_doc_type"), file_notes)
             if created:
                 counts["documents_new"] += 1
+            self._apply_relevance(doc, facts.segment_text or text)
             if s.get(DocumentFile, (doc.id, f.id)) is None:
                 s.add(DocumentFile(document_id=doc.id, file_id=f.id, source_item_id=si.id))
-            si.document_id, si.last_file_id = doc.id, f.id
-            si.download_status, si.download_error = "ok", None
             s.flush()
             self._save_relations(s, country_id, doc, f, facts)
+            docs.append(doc)
+        si.document_id, si.last_file_id = docs[0].id, f.id
+        return docs
+
+    # -- re-read stored files with the current rules --------------------------------------------------------------
+    def reprocess(self, source_key: str) -> dict:
+        """Re-run number/date/draft/relevance reading on every stored file of a source, from the stored page text
+        (no download). Derived fields (review status/notes, relevance) are recomputed; values already stored are
+        kept, and disagreements are flagged as usual. A document the current rules no longer find in its file is
+        kept and marked needs_review. Nothing is deleted."""
+        counts = dict(items=0, documents_new=0, documents_no_longer_read=0, failed=0)
+        with self.sessions() as s:
+            country = sync_country(s, self.cfg)
+            src_cfg = next(x for x in self.cfg.get("sources") or [] if x["key"] == source_key)
+            src = ensure_source(s, country, src_cfg)
             s.commit()
+            ids = s.scalars(select(SourceItem.id).where(SourceItem.source_id == src.id,
+                                                        SourceItem.download_status == "ok",
+                                                        SourceItem.last_file_id.is_not(None))
+                            .order_by(SourceItem.id)).all()
+            country_id = country.id
+        for si_id in ids:
+            with self.sessions() as s:
+                try:
+                    si = s.get(SourceItem, si_id)
+                    f = s.get(File, si.last_file_id)
+                    item = self._item_from_row(si)
+                    before = s.scalars(select(Document).join(DocumentFile).where(
+                        DocumentFile.file_id == f.id, DocumentFile.source_item_id == si.id)).all()
+                    for d in before:
+                        d.review_status, d.review_notes = "auto", None
+                        d.relevance = d.relevance_evidence = d.relevance_keywords = None
+                    s.flush()
+                    after = self._ingest_file(s, country_id, src_cfg, item, si, f, counts)
+                    for d in before:
+                        if d not in after:
+                            d.review_status = "needs_review"
+                            d.review_notes = "the current reading rules no longer find this document in its file"
+                            counts["documents_no_longer_read"] += 1
+                    s.commit()
+                    counts["items"] += 1
+                except Exception as e:  # noqa: BLE001
+                    s.rollback()
+                    counts["failed"] += 1
+                    log.warning("reprocess item %s failed: %s", si_id, e)
+        with self.sessions() as s:
+            self.resolve_pending_relations(s, country_id)
+        return counts
+
+    def _file_notes(self, text: str, facts_list: list[Facts], source_cfg: dict) -> list[str]:
+        """Reasons to review every document read from this file."""
+        notes = []
+        if len(facts_list) > 1:
+            notes.append("file holds %d notifications: %s" % (
+                len(facts_list), ", ".join(f.number.display for f in facts_list if f.number)))
+        marker = (self.cfg.get("facts") or {}).get("notification_marker")
+        if marker and text.strip():
+            seen = len(re.findall(marker, flatten(text)))
+            if seen > len(facts_list):
+                notes.append(f"file shows {seen} notification headings but {len(facts_list)} notification(s) "
+                             f"were read; some may be missing")
+        if source_cfg.get("expects_number") and text.strip() and any(f.number is None for f in facts_list):
+            notes.append("no official number found in the file text")
+        if not text.strip():
+            notes.append("file has no readable text (needs OCR)")
+        return notes
+
+    def _apply_relevance(self, doc: Document, text: str) -> None:
+        r = self.relevance.classify(text)
+        if r is None:
+            return
+        best = stronger(doc.relevance, r.status)
+        if best != doc.relevance:
+            doc.relevance = best
+            if best == r.status:
+                doc.relevance_evidence = r.evidence or r.reason
+                doc.relevance_keywords = r.keywords
 
     def _copy_listing(self, si: SourceItem, item: ListedItem) -> None:
         si.raw_title, si.raw_dates, si.url = item.raw_title, item.raw_dates or {}, item.url
         si.raw = {**(item.raw or {}), **{k: v for k, v in {
             "number_hint": item.number_hint, "notification_date_hint": item.notification_date_hint,
-            "issue_date": item.issue_date, "publish_date": item.publish_date}.items() if v}}
+            "issue_date": item.issue_date, "publish_date": item.publish_date}.items() if v},
+            "_context": item.context, "_expected_type": item.expected_type, "_original_name": item.original_name}
 
     def _fail(self, si_id: int, msg: str) -> None:
         with self.sessions() as s:
@@ -253,8 +404,9 @@ class Pipeline:
                                                Document.number == n.number, Document.year == year))
 
     def _resolve_document(self, s: Session, country_id: int, facts: Facts, item: ListedItem, si: SourceItem,
-                          f: File, default_doc_type: str | None = None) -> tuple[Document, bool]:
-        notes: list[str] = []
+                          f: File, default_doc_type: str | None = None,
+                          file_notes: list[str] | None = None) -> tuple[Document, bool]:
+        notes: list[str] = list(file_notes or [])
         extra: dict = dict(facts.extra)
         number, year = facts.number, facts.year
         listed = self.numbers.normalise(item.number_hint) if item.number_hint else None
@@ -279,9 +431,10 @@ class Pipeline:
             prev = s.get(Document, si.document_id)
             if prev is not None and (prev.number is None or number is None):
                 doc = prev
-        if doc is None:
+        if doc is None and number is None:  # same content seen before, e.g. under another source
             doc = s.scalar(select(Document).join(DocumentFile, DocumentFile.document_id == Document.id)
-                           .where(DocumentFile.file_id == f.id, Document.country_id == country_id))
+                           .where(DocumentFile.file_id == f.id, Document.country_id == country_id,
+                                  Document.number.is_(None)))
         created = doc is None
         if created:
             doc = Document(country_id=country_id, extra={})

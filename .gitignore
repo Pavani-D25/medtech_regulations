@@ -13,3 +13,4 @@ __pycache__/
 *.egg-info/
 # local logs
 *.log
+logs/

@@ -16,6 +16,8 @@ LOCAL_SOURCE_KEY = "local_import"
 
 
 class LocalFolderSource(BaseSource):
+    retry_unlisted = False  # files are read from the folder given for this run only
+
     def __init__(self, country_cfg: dict, folder: str | Path, pattern: str = "*.pdf", recursive: bool = True):
         super().__init__(country_cfg, {"key": LOCAL_SOURCE_KEY, "name": "Local folder import"}, http=None)
         self.folder = Path(folder)

@@ -17,14 +17,19 @@ medtech/core/storage.py       content-addressed file store under DATA_DIR, atomi
 medtech/core/text.py          page text with PyMuPDF; image-only pages flagged needs_ocr
 medtech/core/numbers.py       official-number normaliser (patterns from the country config)
 medtech/core/extract.py       number, dates, draft status, issuing body, title, relations from text
+                              (one result per notification when a file holds several)
+medtech/core/relevance.py     in_scope / needs_review / out_of_scope from the file text (keywords in the YAML)
+medtech/core/checkpoints.py   which listing windows were read completely (resume an interrupted backfill)
 medtech/core/pipeline.py      list -> new/changed? -> download -> type check -> SHA-256 -> save -> text -> facts -> DB
 medtech/db/models.py          SQLAlchemy models;  medtech/db/migrations/  Alembic migrations
 medtech/sources/base.py       the interface every scraper follows (BaseSource, ListedItem)
 medtech/sources/local.py      generic "import a local folder" source (any country)
-medtech/sources/india/        India scrapers (empty until step 3)
+medtech/sources/india/egazette.py          e-Gazette scraper (windows, paging, PDF download)
+medtech/sources/india/egazette_session.py  e-Gazette ASP.NET search flow and page classification
 medtech/cli.py                command line (python -m medtech ...)
 scripts/db_*.ps1              start / stop / status of this project's PostgreSQL server
 checks/live_check.py          step-1 live checks (kept for reference)
+checks/step3_report_data.py   read-only figures for the step-3 report; checks/inspect_db.py ad-hoc queries
 tests/                        pytest suite (uses the separate test database only)
 ```
 
@@ -68,11 +73,43 @@ and `medtech/config.py` holds settings in one place.
 .venv\Scripts\python -m medtech run --country india --source egazette          # run one source
 .venv\Scripts\python -m medtech run --country india --source egazette --refetch # re-download everything
 .venv\Scripts\python -m medtech import-folder --country india --path samples    # load local files
+.venv\Scripts\python -m medtech reprocess --country india --source egazette   # re-read stored files with the
+                                                             # current rules (after changing india.yaml); no download
 .venv\Scripts\python -m medtech status [--country india]     # last run and item counts per source
 .venv\Scripts\python -m pytest                               # tests (test database only)
 ```
 
-`run` refuses sources whose `scraper` is `null` in the YAML. All India sources are `null` until step 3.
+`run` refuses sources whose `scraper` is `null` in the YAML. In India only `egazette` has a scraper so far.
+
+### e-Gazette of India (`--source egazette`)
+
+```powershell
+# backfill (default): monthly windows from options.start_date (2017-01-01) to today
+.venv\Scripts\python -m medtech run --country india --source egazette
+.venv\Scripts\python -m medtech run --country india --source egazette --from 2025-01-01 --to 2025-12-31
+# daily: re-check the last 45 days (items appear online days after their issue date); run once a day
+.venv\Scripts\python -m medtech run --country india --source egazette --daily
+# options: --force (re-read finished windows), --search mohfw_3i (one configured search), --refetch
+```
+
+- Searches are a list in `config/countries/india.yaml` (`egazette.options.searches`): category + ministry +
+  Part & Section, using the site's dropdown values. Today: Ministry of Health and Family Welfare, Part II Sec 3(i)
+  and 3(ii). To add a ministry or part, add an entry; no code change.
+- The site's date filter uses the **issue date**.
+- Every page of a window is read, and the rows read must equal the site's "Total No. of Gazettes". A site error,
+  validation message or lost session is retried with a fresh session (3 tries) and then recorded as a **failed**
+  window, never as an empty one. Windows live in the `source_window` table. A window counts as finished once it has
+  been read completely at least 45 days after it ended, so an interrupted backfill resumes and recent months are
+  re-read.
+- PDFs come from `WriteReadData/<year>/<id>.pdf`; older rows show `NOT available ( id )` instead of a
+  `CG-DL-E-…` id. If that URL fails, the row's own download button is used (it leads to `ViewPDF.aspx`).
+- **Every** listed item is downloaded. Whether it is about medical devices is decided from the PDF text
+  (`document.relevance`: `in_scope` / `needs_review` / `out_of_scope`, with the deciding sentence in
+  `relevance_evidence`; keywords in `india.yaml` → `relevance`). Nothing is deleted.
+- A PDF that holds several notifications gives one document per notification. If the file shows more
+  "NOTIFICATION" headings than notifications read, its documents are marked `needs_review`.
+- One run per source at a time (PostgreSQL advisory lock); a second run reports `locked` and does nothing.
+- `status` shows relevance counts, windows per status, and any numbers that differ only by "(E)" in the same year.
 
 ## How the pipeline behaves
 

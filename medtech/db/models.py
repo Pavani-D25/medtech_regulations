@@ -72,6 +72,7 @@ class ScrapeRun(Base):
     items_failed: Mapped[int] = mapped_column(Integer, server_default="0")
     files_new: Mapped[int] = mapped_column(Integer, server_default="0")
     documents_new: Mapped[int] = mapped_column(Integer, server_default="0")
+    items_retried: Mapped[int] = mapped_column(Integer, server_default="0")  # earlier failures retried this run
     error: Mapped[str | None] = mapped_column(Text)
 
 
@@ -101,6 +102,10 @@ class Document(Base):
     comment_deadline: Mapped[date | None] = mapped_column(Date)
     review_status: Mapped[str] = mapped_column(String(20), server_default="auto")  # auto|needs_review|reviewed
     review_notes: Mapped[str | None] = mapped_column(Text)
+    # is it about the collector's subject (medical devices)? keywords come from the country config
+    relevance: Mapped[str | None] = mapped_column(String(20), index=True)  # in_scope|needs_review|out_of_scope
+    relevance_evidence: Mapped[str | None] = mapped_column(Text)  # sentence that decided it
+    relevance_keywords: Mapped[list | None] = mapped_column(JSONB)  # keywords found
     extra: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))  # country-only fields
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
@@ -163,6 +168,28 @@ class SourceItem(Base):
     download_error: Mapped[str | None] = mapped_column(Text)
     download_attempts: Mapped[int] = mapped_column(Integer, server_default="0")
     last_run_id: Mapped[int | None] = mapped_column(ForeignKey("scrape_run.id"))
+
+
+class SourceWindow(Base):
+    """A slice of a source's listing (e.g. one search over one month) and whether it was read completely, so an
+    interrupted backfill resumes where it stopped. An error is never recorded as an empty window."""
+
+    __tablename__ = "source_window"
+    __table_args__ = (UniqueConstraint("source_id", "window_key"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("source.id"), index=True)
+    window_key: Mapped[str] = mapped_column(Text)
+    window_start: Mapped[date | None] = mapped_column(Date)
+    window_end: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20))  # complete | empty | failed
+    rows_expected: Mapped[int | None] = mapped_column(Integer)  # what the source says it has
+    rows_listed: Mapped[int | None] = mapped_column(Integer)  # what we read
+    detail: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    last_run_id: Mapped[int | None] = mapped_column(ForeignKey("scrape_run.id"))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now())
 
 
 class DocumentRelation(Base):

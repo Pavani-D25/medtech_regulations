@@ -42,15 +42,25 @@ class ListedItem:
     publish_date: str | None = None  # ISO yyyy-mm-dd
     doc_type_hint: str | None = None
     original_name: str | None = None
+    # How to get back to the row (page number, button name, search window...). Stored, but NOT part of the
+    # change check: it can differ between runs although the row itself is the same.
+    context: dict = field(default_factory=dict)
 
 
 class BaseSource(ABC):
-    def __init__(self, country_cfg: dict, source_cfg: dict, http: HttpClient | None = None):
+    #: may the pipeline retry earlier failed/pending items that this run did not list again (e.g. because their
+    #: window was already complete)? It rebuilds them from the stored row and calls fetch().
+    retry_unlisted = True
+
+    def __init__(self, country_cfg: dict, source_cfg: dict, http: HttpClient | None = None,
+                 params: dict | None = None):
         self.country = country_cfg
         self.cfg = source_cfg
         self.key = source_cfg["key"]
         self.options = source_cfg.get("options") or {}
         self.http = http
+        self.params = params or {}  # run options from the command line, e.g. {"mode": "daily", "date_from": ...}
+        self.checkpoints = None  # set by the pipeline: medtech.core.checkpoints.CheckpointStore
 
     @abstractmethod
     def list_items(self) -> Iterable[ListedItem]:

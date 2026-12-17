@@ -5,16 +5,21 @@ from __future__ import annotations
 import threading
 import time
 from collections import defaultdict
+from urllib.parse import parse_qsl
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # a route returns (status, headers, body) for the n-th hit (1-based)
 Route = Callable[[int], tuple[int, dict, bytes]]
+# a POST route gets (n-th hit, form fields, request headers)
+PostRoute = Callable[[int, dict, dict], tuple[int, dict, bytes]]
 
 
 class FakeServer:
     def __init__(self):
         self.routes: dict[str, Route] = {}
+        self.post_routes: dict[str, PostRoute] = {}
+        self.posts: list[tuple[str, dict]] = []
         self.hits: dict[str, int] = defaultdict(int)
         self.times: dict[str, list[float]] = defaultdict(list)
         server = self
@@ -35,6 +40,22 @@ class FakeServer:
                     self.wfile.write(body)
                 except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                     pass  # client gave up (timeout test)
+
+            def do_POST(self):  # noqa: N802
+                path = self.path.split("?")[0]
+                server.hits["POST " + path] += 1
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8", "replace")
+                form = dict(parse_qsl(body, keep_blank_values=True))
+                server.posts.append((path, form))
+                route = server.post_routes.get(path)
+                status, headers, out = (route(server.hits["POST " + path], form, dict(self.headers)) if route
+                                        else (404, {}, b"not found"))
+                self.send_response(status)
+                for k, v in headers.items():
+                    self.send_header(k, v)
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
 
             def log_message(self, *a):
                 pass

@@ -1,0 +1,984 @@
+
+
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html>
+<head>
+    <title>eGazette Home</title>
+    <meta content="IE=9" http-equiv="X-UA-Compatible" />
+    <meta name="google" content="notranslate" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <link rel="stylesheet" href="css3menu1/style.css" type="text/css" />
+    <link rel="stylesheet" type="text/css" href="Styles/style.css" />
+    <script src="css3menu1/mmenu.js" type="text/javascript"></script>
+    <script type="text/javascript" src="ImageScrollerJS/jquery-3.6.4.min.js"></script>
+    <script type="text/javascript" src="ImageScrollerJS/bootstrap.min-5.3.0.js"></script>
+    <script language="Javascript" type="text/javascript">
+        history.go(2);
+    </script>
+    <script language="javascript" type="text/javascript">
+        window.history.forward();
+    </script>
+    <script language="javascript" type="text/javascript">
+        function numbersonly(e) {
+            var unicode = e.charCode ? e.charCode : e.keyCode
+
+            if (unicode < 48 || unicode > 57 && unicode < 65 || unicode > 90 && unicode < 97 || unicode > 122) //if not a number
+            { return false } //disable key press
+        }
+    </script>
+    <script language="javascript" type="text/javascript">
+        function onKeyDown() {
+            //current pressed key
+            var pressedKey = String.fromCharCode(event.keyCode).toLowerCase();
+            var pressedKey1 = String.fromCharCode(event.keyCode).toUpperCase();
+            if (event.ctrlKey && (pressedKey == "c" || pressedKey == "v" || pressedKey == "a")) {
+                //disable key press porcessing
+                event.returnValue = false;
+            }
+            if (event.ctrlKey && (pressedKey1 == "C" || pressedKey1 == "V" || pressedKey1 == "A")) {
+                //disable key press porcessing
+                event.returnValue = false;
+            }
+        }
+    </script>
+    <script type="text/javascript" src="Scripts/Pranav.js">
+        document.f1.submit();
+    </script>
+    <script type="text/css" language="javascript">
+		function Randomnumber()
+		{
+			return 5afee1da0912596847be38da854e192f;
+		}
+    </script>
+    <script type="text/javascript" language="javascript">
+        function noBack() {
+            window.history.forward();
+        }
+    </script>
+    <style type="text/css">
+        ._css3m {
+            display: none;
+        }
+
+        .tb6 {
+            background: #FFFFFF url('css3menu1/applet.png') no-repeat 4px 4px;
+            border: 2px solid #456879;
+            border-radius: 10px;
+            height: 10px;
+            width: Auto;
+            text-align: right;
+            padding-left: 30px;
+            padding-right: 12px;
+        }
+
+        #Img1 {
+            height: 84px;
+            width: 169px;
+        }
+
+        .simple {
+            color: #000 !important;
+            text-align: center;
+        }
+
+            .simple:hover {
+                background: blue;
+                color: #fff !important;
+            }
+
+        #Div_Message {
+            position: fixed;
+            top: 32%;
+            left: 0%;
+            height: 100%;
+            width: 100%;
+            z-index: 1000;
+        }
+
+        #Div_Notice {
+            position: fixed;
+            top: 38%;
+            left: 0%;
+            height: 100%;
+            width: 100%;
+            z-index: 1;
+        }
+
+        .modalImageScroller {
+            position: fixed;
+            height: 380px;
+            left: 50%;
+            top: 55%;
+            margin-top: 1.5%;
+            transform: translate(-50%,-50%);
+            background: lightblue;
+            box-shadow: 0px 0px 10px #000;
+            animation-name: fadeIn_Modal;
+            animation-duration: 0.8s;
+            border-radius: 15px;
+            z-index: 2000;
+        }
+
+         .headerImageScroller {
+            width: 100%;
+            height: 35px;
+            margin-top: 5px;
+        }
+
+            .headerImageScroller a {
+                vertical-align: bottom;
+                text-decoration: solid;
+                float: right;
+                line-height: 30px;
+                margin-top: 5px;
+                margin-right: 5px;
+                color: red;
+                font-size: 22px;
+            }
+
+        .contentImageScroller {
+            width: 100%;
+            height: 220px;
+        }
+
+        .bottomImageScroller {
+            width: 100%;
+            height: 20px;
+        }
+
+        .carousel-inner > .item > Top_ImageScroller > img, .carousel-inner > .item > img, .img-responsive, .thumbnail Top_ImageScroller > img, .thumbnail > img {
+            display: block;
+            max-width: 100%;
+            height: 200px;
+        }
+
+        .img-thumbnail {
+            padding: 4px;
+            line-height: 1.42857143;
+            background-color: #fff;
+            border: 1px solid #ddd;
+            -webkit-transition: all .2s ease-in-out;
+            -o-transition: all .2s ease-in-out;
+            transition: all .2s ease-in-out;
+            display: inline-block;
+            max-width: 100%;
+            height: auto;
+        }
+
+        .carousel {
+            position: relative;
+        }
+
+        .carousel-inner {
+            position: relative;
+            width: 100%;
+            overflow: hidden;
+        }
+
+            .carousel-inner > .item {
+                position: relative;
+                display: none;
+                -webkit-transition: .6s ease-in-out left;
+                -o-transition: .6s ease-in-out left;
+                transition: .6s ease-in-out left;
+            }
+
+                .carousel-inner > .item > Top_ImageScroller > img, .carousel-inner > .item > img {
+                    line-height: 1;
+                }
+
+        @media all and (transform-3d),(-webkit-transform-3d) {
+            .carousel-inner > .item {
+                -webkit-transition: -webkit-transform .6s ease-in-out;
+                -o-transition: -o-transform .6s ease-in-out;
+                transition: -webkit-transform .6s ease-in-out;
+                transition: transform .6s ease-in-out;
+                transition: transform .6s ease-in-out,-webkit-transform .6s ease-in-out,-o-transform .6s ease-in-out;
+                -webkit-backface-visibility: hidden;
+                backface-visibility: hidden;
+                -webkit-perspective: 1000px;
+                perspective: 1000px;
+            }
+
+                .carousel-inner > .item.active.right, .carousel-inner > .item.next {
+                    -webkit-transform: translate3d(100%,0,0);
+                    transform: translate3d(100%,0,0);
+                    left: 0;
+                }
+
+                .carousel-inner > .item.active.left, .carousel-inner > .item.prev {
+                    -webkit-transform: translate3d(-100%,0,0);
+                    transform: translate3d(-100%,0,0);
+                    left: 0;
+                }
+
+                    .carousel-inner > .item.active, .carousel-inner > .item.next.left, .carousel-inner > .item.prev.right {
+                        -webkit-transform: translate3d(0,0,0);
+                        transform: translate3d(0,0,0);
+                        left: 0;
+                    }
+        }
+
+        .carousel-inner > .active, .carousel-inner > .next, .carousel-inner > .prev {
+            display: block;
+        }
+
+        .carousel-inner > .active {
+            left: 0;
+        }
+
+        .carousel-inner > .next, .carousel-inner > .prev {
+            position: absolute;
+            top: 0;
+            width: 100%;
+        }
+
+        .carousel-inner > .next {
+            left: 100%;
+        }
+
+        .carousel-inner > .prev {
+            left: -100%;
+        }
+
+            .carousel-inner > .next.left, .carousel-inner > .prev.right {
+                left: 0;
+            }
+
+        .carousel-inner > .active.left {
+            left: -100%;
+        }
+
+        .carousel-inner > .active.right {
+            left: 100%;
+        }
+
+        .carousel-control {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            width: 15%;
+            font-size: 20px;
+            color: #fff;
+            text-align: center;
+            text-shadow: 0 1px 2px rgba(0,0,0,.6);
+            background-color: rgba(0,0,0,0);
+            filter: alpha(opacity=50);
+            opacity: .5;
+        }
+
+            .carousel-control .glyphicon-chevron-left, .carousel-control .icon-prev {
+                left: 50%;
+                margin-left: -10px;
+            }
+
+            .carousel-control .glyphicon-chevron-right, .carousel-control .icon-next {
+                right: 50%;
+                margin-right: -10px;
+            }
+
+            .carousel-control .icon-next, .carousel-control .icon-prev {
+                width: 20px;
+                height: 20px;
+                font-family: Calibri;
+                line-height: 1;
+            }
+
+                .carousel-control .icon-prev:before {
+                    content: "\2039";
+                }
+
+                .carousel-control .icon-next:before {
+                    content: "\203a";
+                }
+
+        .carousel-indicators {
+            position: fixed;
+            bottom: 0;
+            left: 50%;
+            z-index: 15;
+            width: 60%;
+            padding-left: 0;
+            margin-left: -30%;
+            text-align: center;
+            list-style: none;
+        }
+
+            .carousel-indicators li {
+                display: inline-block;
+                width: 10px;
+                height: 10px;
+                margin: 0;
+                text-indent: -999px;
+                cursor: pointer;
+                background-color: rgba(0,0,0,0.2);
+                border: 1px solid #000;
+                border-radius: 10px;
+            }
+
+            .carousel-indicators .active {
+                width: 10px;
+                height: 10px;
+                margin: 0;
+                border-color: #000;
+                background: #000;
+            }
+
+        .carousel-caption {
+            position: absolute;
+            right: 15%;
+            bottom: 20px;
+            left: 15%;
+            z-index: 10;
+            padding-top: 20px;
+            padding-bottom: 20px;
+            color: #fff;
+            text-align: center;
+            text-shadow: 0 1px 2px rgba(0,0,0,.6);
+        }
+
+            .carousel-caption .btn {
+                text-shadow: none;
+            }
+    </style>
+</head>
+<body style="background: #F0F8FF" onload="noBack();" onunload="" onpageshow="if(event.persisted)noBack();"
+    ms_positioning="GridLayout">
+    <form method="post" action="./" id="Form1">
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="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" />
+
+
+<script src="/ScriptResource.axd?d=k0Xk39oMBcctPteSGqKgK1diudGkT0XVWhPuCut9Heje1ZLoJ5JGfaZYFH0Kd9d0I9qo1vHsVSH46-naP2lVhWPOYRvbS7yQh7m8GqfYDitOS-hxAeax_DgB6MwRRwtlDA9jllN2ye3JY-yI9CZZV1y7pq2qJt0_yeigncjz-a01&amp;t=5c0e0825" type="text/javascript"></script>
+<input type="hidden" name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="CA0B0334" />
+<input type="hidden" name="__VIEWSTATEENCRYPTED" id="__VIEWSTATEENCRYPTED" value="" />
+<input type="hidden" name="__EVENTVALIDATION" id="__EVENTVALIDATION" value="MnhFL1ty1DUSKCLQOzZg6/Hy4VGMA+vi/ZyZsevGqEHNa2jObAqnawPBBW4Drg5VfOlPhv12Y3YHJwdEra08Qhh93yDbhbQS7OfyEwdP3akpSgCa2o/7tT4COpWWmyuCVS5rpshZDJVUqFY9FhFNFGxPCR6ipfW98rQ5PaCCSHetfsq8lA/3nZNdjbW/AiJHxR2FxhLyYiCNIh3L45tSe7UD3N0AlvhrAhuW+yW/6NEPWKIEW4LTE5wD8NHEAuhd9NOOYyISFSu8/HpDuG/hJKxfH0BTUFr7BBfNoMI8UW4votn3Q3KSClmIb8SbWHHksi1vCfvRtRhdLiMxj0C7AwoyhgxiekbOXVRleIlxnRy50OERDyBlCntUcoMWOTotiv1JtuUIqZEsZsw0+NxlHV3C8Tagj65+2dJ15GczzO329KzORYIoGCYNCOS+TXg/0GGU170njV47tHkEB6ct2T4guBcXwn6hBD7XUwfP3isjc+GdLVe3jgOHxRP1o2eF4w8Ognf1OdEezauuyIc6x15QxpjUxnNgCfXafOo8dWnkfNA+fAW9WxfTb5coAYp9C0StzZw+5Bppx0H2dxWt188uVpOdzHhNR8sRiEHGgnAglkRQmfHAImApmAWnpzlnCBa5Nj60EjqjWo65tUrxNyCsX0e/nhaaz9HYcYPw2W42SSvjCA3+7VYfBEJQq2EQFo1ucNBXP/avUDrOR4TCcSrdaLSv7M8uh+f5lv5WxOcZSQwh2ysxVPohFAZWvrRtVAtgLKxU48iZinnm0GmYuFgdfqpweZXl0oM+H9A/IbVxBm7odHQkwSHY4qeqMLGOHEyGsyDewN1umzhMlC+pZzsQHNyvNVI3lbf1I9zU2bg=" />
+        <div style="margin: 0 auto; background: #7D7D7D; background-image: url('css3menu1/mainbk7 (3).jpg'); background-repeat: repeat; width: 100%;">
+            <table style="margin: 0 auto; width: 100%; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em" align="center">
+	<tr>
+		<td width="2%"></td>
+		<td align="left" width="8%">
+                        <img src="images/HEADER1.png" height="100px" alt="" />
+                    </td>
+		<td align="left" width="18%" style="font-size: small; color: #FFFFFF;">
+                        <strong><span>Directorate of Printing<br />
+                            Department of Publication<br />
+                            M/o Information and Broadcasting<br />
+                            Government of India</span></strong><br />
+                    </td>
+		<td align="center" style="text-align: center;" title="Union Gazette">
+                        <br />
+                        <img style="height: 50px; width: 125px;" src="Images/IndianFlag.gif" alt="" /><br />
+                        <br />
+                        <span style="font-family: Old English Text MT; font-size: 50px; color: White;">The Gazette
+                        of India</span><br />
+                        <br />
+                    </td>
+		<td align="right" width="26%">
+                        <img src="images/eglogofinal.png" id="Img1" />
+                    </td>
+		<td width="2%"></td>
+	</tr>
+</table>
+
+        </div>
+        
+        <input name="hidden1" type="hidden" id="hidden1" style="position: absolute; left: 8px; z-index: 103; top: 8px; width: 10px" value="5afee1da0912596847be38da854e192f" />
+        <div id="Div_Functional">
+            <table align="center" width="100%">
+                <tr align="center">
+                    <td align="center" bgcolor="#eeeeee" colspan="3">
+                        <marquee style="z-index: 0" width="100%" scrollamount="4">
+                            <span class="stylemarquee"><b><i><font face="Aparajita" color="Red" size="5">
+                     *** All the Central Government Ministries, Departments, Attached and Subordinate Offices are requested to Register their Organization through e-Publish Option on this Portal for the purpose of e-Publishing of Gazette Notifications *** 
+                            </font></i></b></span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;  
+                    <a href="http://egazette.nic.in/(S(10z20ngggm0lsvihzpi5vhyt))/HelpForOrganization.aspx" style="height: 20px; line-height: 20px; color: #FF0000; font-weight: bold; font-style: italic; font-family: Aparajita; font-size: large;" target="_blank">*** Departments / Offices may avail Help Regarding Pre-requisites and Guides for their Registration through Help Option Available in e-Publish Menu ***
+                    </a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 
+                    <span><b><i><font face="Aparajita" color="Red" size="5"> 
+                     *** This Site uses Cookies. Please make Sure that Cookies are Enabled in Your Browser ***
+                    </font></i></b></span>
+                        </marquee>
+                    </td>
+                </tr>
+            </table>
+            <div id="Div_Reform">
+                <table align="center" width="100%">
+                    <tr align="center">
+                        <td align="center" colspan="3">
+                            <br />
+                            <input type="submit" name="btn_Reforms" value="Reforming the process of Gazette Notifications" id="btn_Reforms" class="blink" style="background-color: #F0F8FF; border: 0" />
+                        </td>
+                    </tr>
+                </table>
+            </div>
+            <table align="center" width="100%">
+                <tr align="center">
+                    <td align="center" style="width: 10%;"></td>
+                    <td align="center">
+                        <br />
+                        <span id="lblslogan"><b><i><font face="Aparajita" color="#000099" size="6">India's growth story shall be written on the canvas of<br /> <b>"Planned Urban Development"</b></font></i></b></span>
+                        <br />
+                        <br />
+                    </td>
+                    <td align="center" style="width: 10%;">
+                        <img src="Images/NewItem.gif" id="imgNew" style="height: 18px; width: 32px;" />
+                        <input type="submit" name="btnHindi" value="हिंदी" id="btnHindi" style="color: #000000; background-color: #B5B5B5;" />
+                    </td>
+                </tr>
+            </table>
+            <div id="Div_Menu" style="margin: 0 auto; background: #; width: 100%; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em">
+                <center>
+                    <ul id="css3menu1" class="topmenu" style="width: 100%;">
+                        <li style="width: 10.92%;"><a class="pressed" href="Default.aspx" style="height: 20px; line-height: 20px; text-align: center;">
+                            <img src="css3menu1/home2.png" style="height: 22px; width: 22px;" alt="" />Home</a></li>
+                        <li style="width: 10.92%;"><a href="Aboutus.aspx" style="height: 20px; line-height: 20px; text-align: center;"><span>
+                            <img src="css3menu1/service2.png" style="height: 20px; width: 20px;" alt="" />About
+                            Us</span></a></li>
+                        <li style="width: 10.92%;"><a id="sgzt" style="height: 20px; line-height: 20px; text-align: center;" href="javascript:__doPostBack(&#39;sgzt&#39;,&#39;&#39;)">
+                            <img src="css3menu1/find1.png" style="height: 22px; width: 22px;" alt="" />Search</a></li>
+                        <li style="width: 10.92%;"><a href="GazetteDirectory.aspx" style="height: 20px; line-height: 20px; text-align: center;">
+                            <img src="css3menu1/samples1.png" style="height: 20px; width: 20px;" alt="" />Gazette
+                        Directory</a></li>
+                        <li style="width: 10.92%;"><a href="Contact.aspx" style="height: 20px; line-height: 20px; text-align: center;">
+                            <img src="css3menu1/contact.png" style="height: 22px; width: 22px;" alt="" />Contact
+                        Us</a></li>
+                        <li style="width: 10.92%;"><a href="Help.aspx" style="height: 20px; line-height: 20px; text-align: center;">
+                            <img src="css3menu1/Help.png" alt="" style="height: 20px; width: 20px" />Help</a></li>
+                        <li style="width: 10.92%;"><a href="OnboardRequest.aspx" style="height: 20px; line-height: 20px; text-align: center; font-size: 14px; font-weight: bold"
+                            onclick="return confirm('The Organization Registration is only for Central Government Ministries / Departments / Offices / Subordinate / Attached Offices / Autonomous Institutions and Delhi State.\n\nNOT for other States and General Public.\n\nPlease refer guide for Registration and use of Digital Signature Certificate (DSC), available on Help for registration process, before registering your organization.')">
+                            <img src="css3menu1/EPub.png" align="middle" style="height: 20px; width: 20px" alt="" />Registration</a></li>
+                        <li style="width: 10.92%;"><a href="ePublishing_Menu.aspx" style="height: 20px; line-height: 20px; text-align: center; font-size: 14px; font-weight: bold">
+                            <img src="css3menu1/EPub.png" align="middle" style="height: 20px; width: 20px" alt="" />e-Publish</a></li>
+                        <li style="width: 10.92%;"><a style="background-color: transparent; height: 20px; line-height: 20px; text-align: center; font-size: 14px; font-weight: bold">
+                            <select name="ddlkeyword" id="ddlkeyword">
+	<option value="Select Keyword">Select Keyword</option>
+	<option value="Acts">Acts</option>
+	<option value="Appointment">Appointment</option>
+	<option value="Award">Award</option>
+	<option value="Bharat Ratna">Bharat Ratna</option>
+	<option value="Bills">Bills</option>
+	<option value="Election">Election</option>
+	<option value="Indian Army">Indian Army</option>
+	<option value="National">National</option>
+	<option value="Ordinance">Ordinance</option>
+	<option value="Padma Bhushan">Padma Bhushan</option>
+	<option value="Police">Police</option>
+	<option value="President">President</option>
+	<option value="Prime Minister">Prime Minister</option>
+	<option value="Promotion">Promotion</option>
+	<option value="Recruitment Rules">Recruitment Rules</option>
+	<option value="Transfer">Transfer</option>
+
+</select>
+                            &nbsp;
+                        <input type="image" name="Img_Search" id="Img_Search" title="Search" src="images/search-images.png" align="top" /></a> </li>
+                    </ul>
+                </center>
+            </div>
+            <div id="Div_Main" style="margin: 0 auto; background: #ffffff; width: 100%; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em">
+                <table id="tbl_Main" cellpadding="2" cellspacing="1" width="100%">
+                    <tbody>
+                        <tr>
+                            <td align="center" valign="top" width="20%">
+                                <table width="100%" style="margin: 0 auto; background: #eeeeee; padding: 5px; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em">
+                                    <tr>
+                                        <td align="center" width="20%">
+                                            <div style="height: 18px; background: url(images/h4k.png) #fcfcfc repeat-x 100% 50%; font-weight: bold; color: white; padding-top: 5px; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em">
+                                                Gazettes on Demand
+                                            </div>
+                                        </td>
+
+                                    </tr>
+                                    <tr>
+                                        <td align="left" width="20%">
+                                            <br />
+                                            <img style="margin-left: 12px" align="absMiddle;" src="images/arrow_pink.gif" alt="" />&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                                        <a href="RecentUploads.aspx?Category=1"><font class="font2">Bills &amp; Acts</font></a><br />
+                                            <hr style="border-top: #6d7b8d 1px dashed; border-right: medium none; border-bottom: medium none; color: #ffffff; margin-left: 45px; border-left: medium none; background-color: #ffffff" />
+                                            <img style="margin-left: 12px" align="absMiddle" src="images/arrow_pink.gif" alt="" />&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                                        <a href="RecentUploads.aspx?Category=2"><font class="font2">Election &amp; Bye-Election</font></a><br />
+                                            <hr style="border-top: #6d7b8d 1px dashed; border-right: medium none; border-bottom: medium none; color: #ffffff; margin-left: 45px; border-left: medium none; background-color: #ffffff" />
+                                            <img style="margin-left: 12px" align="absMiddle" src="images/arrow_pink.gif" alt="" />&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                                        <a href="RecentUploads.aspx?Category=3"><font class="font2">Land Acquisition</font></a><br />
+                                            <hr style="border-top: #6d7b8d 1px dashed; border-right: medium none; border-bottom: medium none; color: #ffffff; margin-left: 45px; border-left: medium none; background-color: #ffffff" />
+                                            <img style="margin-left: 12px" align="absMiddle" src="images/arrow_pink.gif " alt="" />&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                                        <a href="RecentUploads.aspx?Category=4"><font class="font2">Delhi Master Plan</font></a><br />
+                                            <hr style="border-top: #6d7b8d 1px dashed; border-right: medium none; border-bottom: medium none; color: #ffffff; margin-left: 45px; border-left: medium none; background-color: #ffffff" />
+                                            <img style="margin-left: 12px" align="absMiddle" src="images/arrow_pink.gif" alt="" />&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                                        <a href="RecentUploads.aspx?Category=5"><font class="font2">Recruitment Rules</font></a><br />
+                                            <hr style="border-top: #6d7b8d 1px dashed; border-right: medium none; border-bottom: medium none; color: #ffffff; margin-left: 45px; border-left: medium none; background-color: #ffffff" />
+                                        </td>
+
+                                    </tr>
+                                </table>
+                                <br />
+                                <table width="100%" style="margin: 0 auto; background: #eeeeee; padding: 5px; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em">
+                                    <tr>
+                                        <td align="center" width="20%">
+                                            <div style="height: 18px; background: url(images/h4k.png) #fcfcfc repeat-x 100% 50%; font-weight: bold; color: white; padding-top: 5px; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em">
+                                                Government Gazettes
+                                            </div>
+                                        </td>
+
+                                    </tr>
+                                    <tr>
+                                        <td align="left" width="20%">
+                                            <br />
+                                            <img style="margin-left: 12px" align="absMiddle" src="images/arrow_pink.gif" alt="" />&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                                        <a href="StateGazette.aspx"><font class="font2">State Gazettes</font></a><br />
+                                            <hr style="border-top: #6d7b8d 1px dashed; border-right: medium none; border-bottom: medium none; color: #ffffff; margin-left: 45px; border-left: medium none; background-color: #ffffff" />
+                                        </td>
+
+                                    </tr>
+                                </table>
+                                <br />
+                                <table width="100%" style="margin: 0 auto; background: #eeeeee; padding: 5px; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em">
+                                    <tr>
+                                        <td align="center" width="20%">
+                                            <div style="height: 18px; background: url(images/h4k.png) #fcfcfc repeat-x 100% 50%; font-weight: bold; color: white; padding-top: 5px; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em">
+                                                Important Links
+                                            </div>
+                                        </td>
+
+                                    </tr>
+                                    <tr>
+                                        <td align="left" width="20%">
+                                            <br />
+                                            <img style="margin-left: 12px" align="absMiddle" src="images/arrow_pink.gif " alt="" />&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                                        <a href="http://dop.nic.in/" target="_blank"><font class="font2">Directorate of Printing</font></a>
+                                            <br />
+                                            <hr style="border-top: #6d7b8d 1px dashed; border-right: medium none; border-bottom: medium none; color: #ffffff; margin-left: 45px; border-left: medium none; background-color: #ffffff" />
+                                            <img style="margin-left: 12px" align="absMiddle" src="images/arrow_pink.gif" alt="" />&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                                        <a href="http://deptpub.nic.in/" target="_blank"><font class="font2">Department of Publication</font></a>
+                                            <br />
+                                            <hr style="border-top: #6d7b8d 1px dashed; border-right: medium none; border-bottom: medium none; color: #ffffff; margin-left: 45px; border-left: medium none; background-color: #ffffff" />
+                                            <img style="margin-left: 12px" align="absMiddle" src="images/arrow_pink.gif" alt="" />&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                                        <a href="http://mohua.gov.in" target="_blank"><font class="font2">Information and Broadcasting</font></a>
+                                            <br />
+                                            <hr style="border-top: #6d7b8d 1px dashed; border-right: medium none; border-bottom: medium none; color: #ffffff; margin-left: 45px; border-left: medium none; background-color: #ffffff" />
+                                            <img style="margin-left: 12px" align="absMiddle" src="images/arrow_pink.gif" alt="" />&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                                        <a href="http://india.gov.in/" target="_blank"><font class="font2">National Portal of
+                                            India</font></a>
+                                            <hr style="border-top: #6d7b8d 1px dashed; border-right: medium none; border-bottom: medium none; color: #ffffff; margin-left: 45px; border-left: medium none; background-color: #ffffff" />
+                                            <br />
+                                            <br />
+                                            <br />
+                                            <br />
+                                            <br />
+                                        </td>
+
+                                    </tr>
+                                </table>
+                            </td>
+                            <td align="center" valign="top" width="50%">
+                                <table style="margin: 0 auto; background: #eeeeee; padding: 5px; width: 100%; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em; height: 294px;">
+                                    <tr valign="top">
+	<td align="center">
+                                            <div style="height: 18px; background: url(images/h4m.png) #fcfcfc repeat-x 100% 50%; font-weight: bold; color: white; padding-top: 5px; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em">
+                                                Recent Extra Ordinary Gazettes
+                                            </div>
+                                            <div style="border-left-width: 1px; border-top: transparent 1px dashed; border-right-width: 1px; border-bottom-width: 1px; border-bottom-color: transparent; border-right-color: transparent; border-left-color: transparent">
+                                                <table width="100%" cellpadding="4">
+                                                    <tr>
+                                                        <td width="26%" align="left">
+                                                            <b><font color="#169A9B" style="font-size: 14px; font-weight: bold;">Ministry</font></b>
+                                                        </td>
+	
+                                                        <td align="left">
+                                                            <b><font color="#169A9B" style="font-size: 14px; font-weight: bold">Subject</font></b>
+                                                        </td>
+	
+                                                        <td width="15%" align="center">
+                                                            <b><font color="#169A9B" style="font-size: 14px; font-weight: bold">Publish Date</font></b>
+                                                        </td>
+	
+                                                        <td width="15%" align="center">
+                                                            <font color="#169A9B"><b style="font-size: 14px; font-weight: bold">Gazette ID</b></font>
+                                                        </td>
+	
+                                                        <td width="12%" align="left">
+                                                            <font color="#169A9B"><b style="font-size: 14px; font-weight: bold">Download</b></font>
+                                                        </td>
+	
+                                                    </tr>
+                                                </table>
+                                                
+                                                        <table class="font2" width="100%">
+                                                    
+                                                        <tr>
+                                                            <td style="width: 26%" align="left">
+                                                                <span id="rpt_Extra_lbl_MinistryE_0"><font size="2">Ministry of Railways</font></span>
+                                                            </td>
+	
+                                                            <td align="left">
+                                                                
+                                                                
+                                                                <span id="rpt_Extra_lbl_SubjectE_0" CommandName="Recent"><font color="Black" size="2">37A Notification for LC 3 and LC 74 II for co...</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 15%;" align="center">
+                                                                <span id="rpt_Extra_lbl_DateE_0"><font color="Black" size="2">17-Dec-2026</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 15%;" align="center">
+                                                                <span id="rpt_Extra_lbl_UGIDExtra_0"><font color="Black" size="2">CG-RJ-E-17122026-278884</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 12%;" align="left">
+                                                                <input type="image" name="rpt_Extra$ctl01$ImgDownLoadE" id="rpt_Extra_ImgDownLoadE_0" src="images/download-pdf.png" />
+                                                                <span id="rpt_Extra_lbl_FileSizeE_0"><font face="Calibri" size="3">0.43 MB</font></span>
+                                                            </td>
+	
+                                                        </tr>
+                                                        <tr>
+                                                            <td style="width: 100%;" colspan="9">
+                                                                <hr style="border: none; border-top: dashed 1px #6D7B8D; color: #ffffff; background-color: #ffffff;">
+                                                            </td>
+                                                        </tr>
+                                                    
+                                                        <tr>
+                                                            <td style="width: 26%" align="left">
+                                                                <span id="rpt_Extra_lbl_MinistryE_1"><font size="2">Ministry of Petroleum and Natural Gas</font></span>
+                                                            </td>
+	
+                                                            <td align="left">
+                                                                
+                                                                
+                                                                <span id="rpt_Extra_lbl_SubjectE_1" CommandName="Recent"><font color="Black" size="2">Publication of notification in the Extra Ordi...</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 15%;" align="center">
+                                                                <span id="rpt_Extra_lbl_DateE_1"><font color="Black" size="2">17-Dec-2026</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 15%;" align="center">
+                                                                <span id="rpt_Extra_lbl_UGIDExtra_1"><font color="Black" size="2">CG-DL-E-17122026-278883</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 12%;" align="left">
+                                                                <input type="image" name="rpt_Extra$ctl02$ImgDownLoadE" id="rpt_Extra_ImgDownLoadE_1" src="images/download-pdf.png" />
+                                                                <span id="rpt_Extra_lbl_FileSizeE_1"><font face="Calibri" size="3">0.66 MB</font></span>
+                                                            </td>
+	
+                                                        </tr>
+                                                        <tr>
+                                                            <td style="width: 100%;" colspan="9">
+                                                                <hr style="border: none; border-top: dashed 1px #6D7B8D; color: #ffffff; background-color: #ffffff;">
+                                                            </td>
+                                                        </tr>
+                                                    
+                                                        <tr>
+                                                            <td style="width: 26%" align="left">
+                                                                <span id="rpt_Extra_lbl_MinistryE_2"><font size="2">Ministry of Railways</font></span>
+                                                            </td>
+	
+                                                            <td align="left">
+                                                                
+                                                                
+                                                                <span id="rpt_Extra_lbl_SubjectE_2" CommandName="Recent"><font color="Black" size="2">20A Wazeerpur...</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 15%;" align="center">
+                                                                <span id="rpt_Extra_lbl_DateE_2"><font color="Black" size="2">17-Dec-2026</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 15%;" align="center">
+                                                                <span id="rpt_Extra_lbl_UGIDExtra_2"><font color="Black" size="2">CG-RJ-E-17122026-278882</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 12%;" align="left">
+                                                                <input type="image" name="rpt_Extra$ctl03$ImgDownLoadE" id="rpt_Extra_ImgDownLoadE_2" src="images/download-pdf.png" />
+                                                                <span id="rpt_Extra_lbl_FileSizeE_2"><font face="Calibri" size="3">1.82 MB</font></span>
+                                                            </td>
+	
+                                                        </tr>
+                                                        <tr>
+                                                            <td style="width: 100%;" colspan="9">
+                                                                <hr style="border: none; border-top: dashed 1px #6D7B8D; color: #ffffff; background-color: #ffffff;">
+                                                            </td>
+                                                        </tr>
+                                                    
+                                                        <tr>
+                                                            <td style="width: 26%" align="left">
+                                                                <span id="rpt_Extra_lbl_MinistryE_3"><font size="2">Ministry of Law  and Justice</font></span>
+                                                            </td>
+	
+                                                            <td align="left">
+                                                                
+                                                                
+                                                                <span id="rpt_Extra_lbl_SubjectE_3" CommandName="Recent"><font color="Black" size="2">Notification to appoint Ms. Renu Sinha from J...</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 15%;" align="center">
+                                                                <span id="rpt_Extra_lbl_DateE_3"><font color="Black" size="2">17-Dec-2026</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 15%;" align="center">
+                                                                <span id="rpt_Extra_lbl_UGIDExtra_3"><font color="Black" size="2">CG-DL-E-17122026-278881</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 12%;" align="left">
+                                                                <input type="image" name="rpt_Extra$ctl04$ImgDownLoadE" id="rpt_Extra_ImgDownLoadE_3" src="images/download-pdf.png" />
+                                                                <span id="rpt_Extra_lbl_FileSizeE_3"><font face="Calibri" size="3">0.34 MB</font></span>
+                                                            </td>
+	
+                                                        </tr>
+                                                        <tr>
+                                                            <td style="width: 100%;" colspan="9">
+                                                                <hr style="border: none; border-top: dashed 1px #6D7B8D; color: #ffffff; background-color: #ffffff;">
+                                                            </td>
+                                                        </tr>
+                                                    
+                                                        </table>
+                                                    
+                                            </div>
+                                        </td>
+</tr>
+
+                                    <tr>
+                                        <td align="right">
+                                            <a id="lnk_Extra_All" href="javascript:__doPostBack(&#39;lnk_Extra_All&#39;,&#39;&#39;)" style="color: #169A9B">View All.....</a>
+                                        </td>
+                                    </tr>
+                                </table>
+                                <br />
+                                <table style="margin: 0 auto; background: #eeeeee; padding: 5px; width: 100%; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em; height: 240px;">
+                                    <tr valign="top">
+	<td align="center">
+                                            <div style="height: 18px; background: url(images/h4m.png) #fcfcfc repeat-x 100% 50%; font-weight: bold; color: white; padding-top: 5px; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em">
+                                                Recent Weekly Gazettes
+                                            </div>
+                                            <br />
+                                            <div style="width: 100%; border-left-width: 1px; border-top: transparent 1px solid; border-right-width: 1px; border-bottom-width: 1px; border-bottom-color: transparent; border-right-color: transparent; border-left-color: transparent">
+                                                
+                                                        <table class="font2" width="100%">
+                                                    
+                                                        <tr style="height: 20px;">
+                                                            <td align="left" style="width: 26%">
+                                                                <span id="rpt_Week_lbl_MinistryW_0"><font size="2">This Gazette may contains Multiple Ministries</font></span>
+                                                            </td>
+                                                            <td align="left">
+                                                                
+                                                                
+                                                                <span id="rpt_Week_lbl_SubjectW_0" CommandName="Recent"><font size="2">This Gazette may contains Multiple Subjects</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 15%;" align="center">
+                                                                <span id="rpt_Week_lbl_DateW_0"><font color="Black" size="2">17-Dec-2026</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 15%;" align="center">
+                                                                <span id="rpt_Week_lbl_UGIDWeekly_0"><font color="Black" size="2">SG-DL-W-17122026-278870</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 12%;" align="left">
+                                                                <input type="image" name="rpt_Week$ctl01$ImgDownLoadW" id="rpt_Week_ImgDownLoadW_0" src="images/download-pdf.png" />
+                                                                <span id="rpt_Week_lbl_FileSizeW_0"><font face="Calibri" size="3">1.19 MB</font></span>
+                                                            </td>
+	
+                                                        </tr>
+                                                        <tr>
+                                                            <td style="width: 100%;" colspan="9">
+                                                                <hr style="border: none; border-top: dashed 1px #6D7B8D; color: #ffffff; background-color: #ffffff;">
+                                                            </td>
+                                                        </tr>
+                                                    
+                                                        <tr style="height: 20px;">
+                                                            <td align="left" style="width: 26%">
+                                                                <span id="rpt_Week_lbl_MinistryW_1"><font size="2">This Gazette may contains Multiple Ministries</font></span>
+                                                            </td>
+                                                            <td align="left">
+                                                                
+                                                                
+                                                                <span id="rpt_Week_lbl_SubjectW_1" CommandName="Recent"><font size="2">This Gazette may contains Multiple Subjects</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 15%;" align="center">
+                                                                <span id="rpt_Week_lbl_DateW_1"><font color="Black" size="2">16-Dec-2026</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 15%;" align="center">
+                                                                <span id="rpt_Week_lbl_UGIDWeekly_1"><font color="Black" size="2">CG-DL-W-16122026-278797</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 12%;" align="left">
+                                                                <input type="image" name="rpt_Week$ctl02$ImgDownLoadW" id="rpt_Week_ImgDownLoadW_1" src="images/download-pdf.png" />
+                                                                <span id="rpt_Week_lbl_FileSizeW_1"><font face="Calibri" size="3">5.99 MB</font></span>
+                                                            </td>
+	
+                                                        </tr>
+                                                        <tr>
+                                                            <td style="width: 100%;" colspan="9">
+                                                                <hr style="border: none; border-top: dashed 1px #6D7B8D; color: #ffffff; background-color: #ffffff;">
+                                                            </td>
+                                                        </tr>
+                                                    
+                                                        <tr style="height: 20px;">
+                                                            <td align="left" style="width: 26%">
+                                                                <span id="rpt_Week_lbl_MinistryW_2"><font size="2">This Gazette may contains Multiple Ministries</font></span>
+                                                            </td>
+                                                            <td align="left">
+                                                                
+                                                                
+                                                                <span id="rpt_Week_lbl_SubjectW_2" CommandName="Recent"><font size="2">This Gazette may contains Multiple Subjects</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 15%;" align="center">
+                                                                <span id="rpt_Week_lbl_DateW_2"><font color="Black" size="2">15-Dec-2026</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 15%;" align="center">
+                                                                <span id="rpt_Week_lbl_UGIDWeekly_2"><font color="Black" size="2">CG-DL-W-15122026-278789</font></span>
+                                                            </td>
+	
+                                                            <td style="width: 12%;" align="left">
+                                                                <input type="image" name="rpt_Week$ctl03$ImgDownLoadW" id="rpt_Week_ImgDownLoadW_2" src="images/download-pdf.png" />
+                                                                <span id="rpt_Week_lbl_FileSizeW_2"><font face="Calibri" size="3">1.33 MB</font></span>
+                                                            </td>
+	
+                                                        </tr>
+                                                        <tr>
+                                                            <td style="width: 100%;" colspan="9">
+                                                                <hr style="border: none; border-top: dashed 1px #6D7B8D; color: #ffffff; background-color: #ffffff;">
+                                                            </td>
+                                                        </tr>
+                                                    
+                                                        </table>
+                                                    
+                                            </div>
+                                        </td>
+</tr>
+
+                                    <tr>
+                                        <td align="right">
+                                            <a id="lnk_Week_All" href="javascript:__doPostBack(&#39;lnk_Week_All&#39;,&#39;&#39;)" style="color: #169A9B">View All.....</a>
+                                        </td>
+                                    </tr>
+                                </table>
+                            </td>
+                            <td align="center" valign="top" width="20%">
+                                <table style="margin: 0 auto; background: #eeeeee; padding: 5px; width: 100%; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em; height: 294px;">
+                                    <tr>
+                                        <td align="center" valign="top" width="20%">
+                                            <div style="height: 17px; background: url(images/h4k.png) #fcfcfc repeat-x 100% 50%; font-weight: bold; color: white; padding-top: 5px; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em">
+                                                Acknowledgement
+                                            </div>
+                                            <br />
+                                            <img src='img/scrolleng1.png' style="height: 220px; width: 75%" alt="" />
+                                        </td>
+                                    </tr>
+                                </table>
+                                <br />
+                                <table style="margin: 0 auto; background: #eeeeee; padding: 5px; width: 100%; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em; height: 240px;">
+                                    <tr>
+                                        <td style="text-align: center;">
+                                            <input type="image" name="Img_DigitalIndia" id="Img_DigitalIndia" src="images/digital_india.png" align="middle" />
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding-top: 10px; text-align: center;">
+                                            <input type="image" name="Img_PMofIndia" id="Img_PMofIndia" src="images/pm_official_pic.png" />
+                                        </td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <br />
+
+
+
+
+            
+                 <div id="Div_ImageScroller" class="modalImageScroller" style="width: 64%">
+                <div class="headerImageScroller">
+                    <a href="#" class="cancel">
+                        <img class="img-fluid" src="/images/Cross.png" style="height: 20px; width: 20px;"
+                            alt="" /></a>
+                </div>
+
+                <div class="item">
+    <a href="https://bharatinnovates.in/" target="_blank">
+        <img src="/images/Bharat_innovates_banner.jpeg" style="height: 300px; width: 100%;"
+            alt="" />
+    </a>
+</div>
+
+
+                
+
+
+
+
+
+
+
+                <div class="bottomImageScroller">
+                </div>
+            </div>-->
+            <div id="Div_Footer" style="margin: 0 auto; background: #7D7D7D; width: 100%; background-image: url(&#39;css3menu1/mainbk7 (3).jpg&#39;); background-repeat: repeat;">
+                <table align="center" cellpadding="0" style="margin: 0 auto; width: 100%; border-radius: 1.6em 1.6em; -moz-border-radius: 1.6em 1em; -webkit-border-radius: 1.6em 1em">
+                    <tr>
+                        <td width="2%"></td>
+                        <td align="left" width="25%">
+                            <font color="#ffffff" size="2" style="font-family: Calibri">Visitor Count</font>&nbsp;&nbsp;&nbsp;&nbsp;
+                        <span id="lblVisitorCount" class="tb6" onkeypress="return false;"><font size="4"></font></span>
+                        </td>
+                        <td align="center" valign="middle">
+                            <font color="#ffffff" size="2" style="font-family: Calibri">This site is Designed, Developed
+                            and Hosted by National Informatics Centre, M/o Electronics and Information Technology,
+                            Govt. of India.<br />
+                                Contents are provided, uploaded and approved by Dept. of Publication, M/o Information and Broadcasting, Government of India</font>
+                            <br />
+                            <a href="Default.aspx"><font color="#ffffff" style="font-weight: bold;">Home</font></a>
+                            | <a href="Aboutus.aspx"><font color="#ffffff" style="font-weight: bold;">About Us</font></a>
+                            | <a href="SearchMenu.aspx"><font color="#ffffff" style="font-weight: bold;">Search
+                            Gazette</font></a> | <a href="GazetteDirectory.aspx"><font color="#ffffff" style="font-weight: bold;">Gazette Directory</font></a> | <a href="Circulars.aspx"><font color="#ffffff" style="font-weight: bold;">Circulars</font></a> | <a href="Disclaimer.aspx"><font color="#ffffff" style="font-weight: bold;">Disclaimer</font></a> | <a href="Contact.aspx"><font color="#ffffff" style="font-weight: bold;">Contact Us</font></a> |
+                        <a id="lnk_Login" href="javascript:__doPostBack(&#39;lnk_Login&#39;,&#39;&#39;)" style="font-weight: bold;"><font color="White">Login</font></a>
+                        </td>
+                        <td align="right" valign="middle" width="25%">
+                            <a href="https://amritmahotsav.nic.in" target="_blank">
+                                <img id="img3" src="Images/AzadiKaAmritMahotsav-E.jpg" style="vertical-align: middle;"
+                                    alt="" /></a> &nbsp;&nbsp;
+                        <input type="image" name="Img_GovIndia" id="Img_GovIndia" src="images/banner.jpg" align="absmiddle" />
+                        </td>
+                        <td width="2%"></td>
+                    </tr>
+                </table>
+            </div>
+            
+            
+        </div>
+        <center>
+            <br />
+            <br />
+            <br />
+            <br />
+            
+        </center>
+    </form>
+    <img src="" referrerpolicy="no-referrer-when-downgrade" alt="" />
+    <script type="text/javascript" language="javascript">
+        function blink_text() {
+            $('.blink').fadeOut(2000);
+            $('.blink').fadeIn(2000);
+        }
+        setInterval(blink_text, 100);
+
+        $(function () {
+            var logoutParam = getParameterByName('loginOp');
+            if (!logoutParam) {
+                $("#Top_ImageScroller").css("display", "block");
+                $("#Div_ImageScroller").css("display", "block");
+            }
+        });
+
+        $(".cancel").click(function () {
+            $("#Top_ImageScroller").fadeOut();
+            $("#Div_ImageScroller").fadeOut();
+        });
+    </script>
+</body>
+</html>

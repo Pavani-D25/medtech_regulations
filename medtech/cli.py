@@ -1,8 +1,12 @@
 """Command line:  python -m medtech <command>
 
   init-db                     create the database (if missing), run migrations, load every country config
-  run --country X --source Y  run one source's scraper through the pipeline   [--refetch: re-download all]
+  run --country X --source Y  run one source's scraper through the pipeline
+        [--daily]  re-check the source's recent days (the scraper decides how many; e-Gazette: 45)
+        [--from YYYY-MM-DD --to YYYY-MM-DD]  limit a backfill;  [--force] re-read finished windows
+        [--refetch] re-download every listed item;  [--search KEY] one configured search only
   import-folder --country X --path P   load local files (e.g. samples/) through the same pipeline
+  reprocess --country X --source Y   re-read stored files with the current rules (no download)
   status [--country X]        last run and counts per source
 """
 
@@ -12,13 +16,13 @@ import argparse
 import logging
 import sys
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from medtech.config import get_settings, load_country
 from medtech.core.http import HttpClient, HttpConfig
 from medtech.core.pipeline import Pipeline, sync_country
 from medtech.core.storage import FileStore
-from medtech.db.models import Country, Document, ScrapeRun, Source, SourceItem
+from medtech.db.models import Country, Document, ScrapeRun, Source, SourceItem, SourceWindow
 from medtech.db.session import create_database, make_engine, make_sessionmaker, migrate
 from medtech.sources.base import load_scraper
 from medtech.sources.local import LocalFolderSource
@@ -55,9 +59,12 @@ def _pipeline(country: str, test: bool = False) -> tuple[dict, Pipeline]:
 
 def _print_result(r) -> None:
     c = r.counts
+    if r.status == "locked":
+        print(f"not started: {r.error}")
+        return
     print(f"run {r.run_id}: {r.status}  found={c['items_found']} new={c['items_new']} changed={c['items_changed']} "
-          f"unchanged={c['items_unchanged']} failed={c['items_failed']} files_new={c['files_new']} "
-          f"documents_new={c['documents_new']}")
+          f"unchanged={c['items_unchanged']} failed={c['items_failed']} retried={c.get('items_retried', 0)} "
+          f"files_new={c['files_new']} documents_new={c['documents_new']}")
     if r.error:
         print(f"  error: {r.error}")
 
@@ -72,7 +79,9 @@ def cmd_run(args) -> int:
         print(f"source '{args.source}' has no scraper yet (scraper: null in {cfg['_file']})")
         return 2
     http = HttpClient(HttpConfig.from_dict({**(cfg.get("http") or {}), **(src_cfg.get("http") or {})}))
-    source = load_scraper(src_cfg["scraper"])(cfg, src_cfg, http)
+    params = {"mode": "daily" if args.daily else "backfill", "date_from": args.date_from, "date_to": args.date_to,
+              "force": args.force, "search": args.search}
+    source = load_scraper(src_cfg["scraper"])(cfg, src_cfg, http, {k: v for k, v in params.items() if v})
     r = pipe.run_source(source, refetch=args.refetch)
     _print_result(r)
     return 0 if r.status in ("success", "partial") else 1
@@ -83,6 +92,12 @@ def cmd_import_folder(args) -> int:
     r = pipe.run_source(LocalFolderSource(cfg, args.path, args.pattern))
     _print_result(r)
     return 0 if r.status in ("success", "partial") else 1
+
+
+def cmd_reprocess(args) -> int:
+    cfg, pipe = _pipeline(args.country)
+    print(pipe.reprocess(args.source))
+    return 0
 
 
 def cmd_status(args) -> int:
@@ -98,12 +113,37 @@ def cmd_status(args) -> int:
             last = (f"last run {run.id} {run.status} at {run.started_at:%Y-%m-%d %H:%M} "
                     f"(found {run.items_found}, new {run.items_new}, failed {run.items_failed})") if run else "never run"
             print(f"{c.code} {src.key:22} scraper={'yes' if src.scraper else 'no ':3}  items={by_status or {}}  {last}")
+            wins = dict(s.execute(select(SourceWindow.status, func.count()).where(SourceWindow.source_id == src.id)
+                                  .group_by(SourceWindow.status)).all())
+            if wins:
+                print(f"   windows: {wins}")
         docs = s.execute(select(Country.code, func.count(Document.id),
                                 func.count(Document.id).filter(Document.review_status == "needs_review"))
                          .join(Document, Document.country_id == Country.id, isouter=True).group_by(Country.code)).all()
         for code, n, review in docs:
             print(f"{code}: {n} documents, {review} need review")
+            rel = dict(s.execute(select(func.coalesce(Document.relevance, "not classified"), func.count())
+                                 .join(Country, Country.id == Document.country_id).where(Country.code == code)
+                                 .group_by(Document.relevance)).all())
+            print(f"   relevance: in_scope={rel.get('in_scope', 0)} needs_review={rel.get('needs_review', 0)} "
+                  f"out_of_scope={rel.get('out_of_scope', 0)} not_classified={rel.get('not classified', 0)}")
+        for line in suffix_collisions(s):
+            print("   " + line)
     return 0
+
+
+def suffix_collisions(s) -> list[str]:
+    """Documents in the same country, series and year whose numbers differ only by a suffix (e.g. '12' and
+    '12(E)'): possibly the same notification read two ways, or two real documents - a person should look."""
+    rows = s.execute(text(
+        "SELECT c.code, a.number_series, a.year, a.number_display, b.number_display, a.id, b.id "
+        "FROM document a JOIN document b ON a.country_id = b.country_id AND a.number_series = b.number_series "
+        "AND a.year = b.year AND a.id < b.id AND a.number <> b.number "
+        "AND regexp_replace(a.number, '[^0-9]', '', 'g') = regexp_replace(b.number, '[^0-9]', '', 'g') "
+        "JOIN country c ON c.id = a.country_id ORDER BY 1, 2, 3")).all()
+    if not rows:
+        return ["number suffix collisions: none"]
+    return [f"suffix collision {c} {y}: {da} (doc {ia}) vs {db} (doc {ib})" for c, _, y, da, db, ia, ib in rows]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -117,12 +157,21 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--country", required=True, help="country config file stem (config/countries/<stem>.yaml)")
     a.add_argument("--source", required=True)
     a.add_argument("--refetch", action="store_true", help="download every item again (detects changed files)")
+    a.add_argument("--daily", action="store_true", help="re-check the recent days only")
+    a.add_argument("--from", dest="date_from", help="backfill start, YYYY-MM-DD")
+    a.add_argument("--to", dest="date_to", help="backfill end, YYYY-MM-DD")
+    a.add_argument("--force", action="store_true", help="re-read windows already finished")
+    a.add_argument("--search", help="run only this configured search")
     a.set_defaults(fn=cmd_run)
     a = sub.add_parser("import-folder", help="load local files through the pipeline")
     a.add_argument("--country", required=True)
     a.add_argument("--path", required=True)
     a.add_argument("--pattern", default="*.pdf")
     a.set_defaults(fn=cmd_import_folder)
+    a = sub.add_parser("reprocess", help="re-read stored files with the current rules (no download)")
+    a.add_argument("--country", required=True)
+    a.add_argument("--source", required=True)
+    a.set_defaults(fn=cmd_reprocess)
     a = sub.add_parser("status", help="show runs and counts")
     a.add_argument("--country")
     a.set_defaults(fn=cmd_status)

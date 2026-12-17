@@ -74,7 +74,7 @@ def test_testland_full_pipeline(sessions, store, testland_cfg):
         r1 = pipe.run_source(w.source(testland_cfg))
         assert r1.status == "partial"
         assert r1.counts == dict(items_found=5, items_new=5, items_changed=0, items_unchanged=0, items_failed=2,
-                                 files_new=3, documents_new=3)
+                                 files_new=3, documents_new=3, items_retried=0)
         d5, d7, d8 = (doc_by_number(sessions, n) for n in ("5", "7", "8"))
         assert (d5.number_display, d5.year, str(d5.notification_date), d5.is_draft) == \
             ("Decree No. 5", 2026, "2026-03-05", False)
