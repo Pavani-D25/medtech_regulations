@@ -1,0 +1,40 @@
+# A made-up country used to prove the shared pipeline is country-neutral: only this file and a scraper class
+# (tests/testland_source.py) are added; no shared code knows about Testland.
+code: TL
+name: Testland
+
+http: {min_delay: 0, max_delay: 0, retries: 2, backoff_base: 0.01, backoff_max: 0.05, read_timeout: 5}
+
+number_series:
+  - key: DECREE
+    display: "Decree No. {number}"
+    doc_type: decree
+    patterns:
+      - '\bDecree\s+No\.?\s*(?P<num>\d{1,4})\b'
+  - key: CIRC
+    display: "Circular {number}"
+    doc_type: circular
+    patterns:
+      - '\bCircular\s+(?P<num>\d{1,4})/(?P<suffix>[A-Z]{2})\b'
+
+facts:
+  number_anchor: 'OFFICIAL JOURNAL OF TESTLAND'
+  dates:
+    notification_date:
+      - 'Done at Testville on (?P<day>\d{1,2}) (?P<month>[A-Za-z]+) (?P<year>\d{4})'
+  draft_markers: ['(?i)draft for public consultation']
+  final_markers: ['(?i)hereby decrees']
+  issuing_body: ['(?P<body>Ministry of [A-Z][a-z]+(?: [A-Z][a-z]+)*)']
+  title: ['Title: (?P<title>[^.]{3,120})\.']
+
+relations:
+  - type: supersedes
+    ref_side: to
+    pattern: 'replaces (?P<ref>Decree No\. \d+) of (?P<ref_year>\d{4})'
+
+sources:
+  - key: journal
+    name: Testland Official Journal
+    base_url: http://127.0.0.1/
+    scraper: tests.testland_source:TestlandSource
+    default_doc_type: notice

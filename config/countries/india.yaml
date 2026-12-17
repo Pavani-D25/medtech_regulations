@@ -1,0 +1,110 @@
+# India: everything country-specific lives here. The shared pipeline (medtech/core) and the database schema know
+# nothing about India. Facts come from docs/live_check_results.md (step 1, live-checked 17 Dec 2026).
+code: IN
+name: India
+timezone: Asia/Kolkata
+
+http:                      # politeness settings for this country's sites (see medtech/core/http.py)
+  min_delay: 1.0
+  max_delay: 2.0
+  connect_timeout: 20
+  read_timeout: 120
+  retries: 3
+  backoff_base: 2.0
+  backoff_max: 60
+
+# ---------------------------------------------------------------------------------------------------------------
+# Official numbers. Every spelling seen live (live_check_results.md section 4) must normalise to one form:
+#   "G.S.R. 743(E)", "G.S.R 409(E)", "G.S.R.224(E)", "G.S.R.  269(E)", "G.S.R. 666 (E)", "G.S.R 810( E)",
+#   "GSR 754(E)", "GSR 754 (E)", "GSR1186(E)", "GSR102E", "GSR 354 E", "GSR 43E", "G.S.R. \n270(E)"
+#   "S.O. 6380(E)", "S.O.6381(E)", "S.O 1851(E)", "S.O. 5980 (E)", "SO 2609(E)", "SO2612(E)", "SO 1468 (E)"
+# "(E)" = Gazette of India, Extraordinary. G.S.R. (rules, Part II Sec 3(i)) and S.O. (orders, Part II Sec 3(ii))
+# are separate series. Patterns are case-sensitive; forms without dots must carry the (E)/E suffix, which keeps
+# words like "ALSO 2" or "GSR" in prose from matching.
+number_series:
+  - key: GSR
+    display: "G.S.R. {number}"
+    doc_type: rule
+    patterns:
+      - '\bG\s*\.\s*S\s*\.\s*R\b\s*\.?\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*E\s*\)|E\b)?'
+      - '\bGSR\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*E\s*\)|E\b)'
+    suffixes: {E: "(E)"}
+  - key: SO
+    display: "S.O. {number}"
+    doc_type: order
+    patterns:
+      - '\bS\s*\.\s*O\b\s*\.?\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*E\s*\)|E\b)?'
+      - '\bSO\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*E\s*\)|E\b)'
+    suffixes: {E: "(E)"}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Reading facts from the gazette text (patterns run on whitespace-flattened text).
+facts:
+  number_anchor: 'NOTIFICATION'           # own number follows "NOTIFICATION New Delhi, the <date>"
+  number_window: 400
+  dates:
+    notification_date:
+      - '(?:New Delhi|NEW DELHI),?\s*(?:the\s+)?(?P<day>\d{1,2})(?:st|nd|rd|th)?\s+(?P<month>[A-Za-z]+)\.?,?\s*(?P<year>\d{4})'
+  draft_markers:                           # checked first: drafts also contain "These rules may be called"
+    - '(?i)the following draft of certain rules'
+    - '(?i)draft rules shall be taken into consideration'
+  final_markers:
+    - '(?i)hereby makes the following rules'
+    - '(?i)hereby makes the following amendments?'
+  issuing_body:
+    - '(?P<body>MINISTRY OF [A-Z][A-Z ,&]+?)\s*(?:\(|NOTIFICATION)'
+  title:
+    - 'These rules may be called the (?P<title>[^;]{5,200}?,\s*\d{4})'
+  extra:
+    department: '\((?P<value>Department of [A-Za-z ,&]+)\)'
+    comment_period_days: {pattern: '(?i)expiry of a period of (?P<value>[a-z0-9-]+) days', when: draft}
+
+# Links found in a document's own text. A final rule's preamble cites its draft:
+#   "Whereas a draft of certain rules ... vide number G.S.R. 270(E), dated the 10th April, 2026 ..."
+# ref_side 'from' = the cited number is the draft (from), this document is the final (to).
+relations:
+  - type: finalised_as
+    ref_side: from
+    pattern: '(?i)(?P<evidence>Whereas,? )?(?:a |the )?draft of certain rules.{0,400}?vide (?:number|No\.?)\s*(?P<ref>[GS][^,]{2,30}?)\s*,?\s*dated the (?P<ref_day>\d{1,2})(?:st|nd|rd|th)?\s+(?P<ref_month>[A-Za-z]+),?\s*(?P<ref_year>\d{4})'
+
+# ---------------------------------------------------------------------------------------------------------------
+# Sources. `scraper: null` = declared but not built yet (step 3). Options record what step 1 found live.
+sources:
+  - key: egazette
+    name: e-Gazette of India
+    base_url: https://egazette.gov.in/
+    scraper: null
+    default_doc_type: gazette_notification
+    options:
+      search_form: SearchCategory          # "Search by Gazette Category": ministry + part/section + date range
+      category: Extra Ordinary
+      ministry_value: "27"                 # Ministry of Health and Family Welfare
+      part_section_values: {"Part II-Section 3-Sub-Section (i)": "8", "Part II-Section 3-Sub-Section (ii)": "9"}
+      date_format: "%d-%b-%Y"
+      needs_referer: true                  # postbacks without Referer land on error.aspx
+      gazette_id_pattern: 'CG-DL-E-(?P<dd>\d{2})(?P<mm>\d{2})(?P<yyyy>\d{4})-(?P<id>\d{5,7})'
+      pdf_url_template: "https://egazette.gov.in/WriteReadData/{yyyy}/{id}.pdf"
+      keywords: ["Medical Device", "Medical Devices", "in vitro diagnostic"]
+  - key: cdsco_hub
+    name: CDSCO Medical Device & Diagnostics hub
+    base_url: https://cdsco.gov.in/opencms/opencms/en/Medical-Device-Diagnostics/Medical-Device-Diagnostics/
+    scraper: null
+    default_doc_type: notice
+    options:
+      tabs: {tab1: Alerts, tab2: News, tab3: Public Notices, tab4: Gazette Notifications}
+      download_via_iframe: true            # download_file_division.jsp?num_id=... -> <iframe src> -> PDF
+  - key: cdsco_gazette
+    name: CDSCO Gazette Notifications page
+    base_url: https://www.cdsco.gov.in/opencms/opencms/en/Notifications/Gazette-Notifications/
+    scraper: null
+    default_doc_type: gazette_notification
+    options:
+      role: cross_check                    # titles can be wrong (269/270 swapped); file text wins
+      download_via_iframe: true
+  - key: cdsco_classification
+    name: CDSCO risk-classification lists
+    base_url: https://www.cdsco.gov.in/opencms/resources/UploadCDSCOWeb/2018/UploadPublic_NoticesFiles/
+    scraper: null
+    default_doc_type: classification_list
+    options:
+      merged_list_file: MDmergeclassification15oct25.pdf

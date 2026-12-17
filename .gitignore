@@ -1,0 +1,15 @@
+# secrets
+.env
+# virtual environment
+.venv/
+# downloaded data (documents live in DATA_DIR, outside the repo; samples/ are step-1 downloads)
+samples/
+data/
+*.pdf
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+# local logs
+*.log
