@@ -18,11 +18,33 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def sniff(data: bytes) -> tuple[str, str]:
-    """(mime type, extension) from the first bytes; PDFs may have a little junk before %PDF-."""
+OOXML = {"word/": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),
+         "xl/": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
+         "ppt/": ("application/vnd.openxmlformats-officedocument.presentationml.presentation", "pptx")}
+OLE_BY_NAME = {"doc": "application/msword", "xls": "application/vnd.ms-excel", "ppt": "application/vnd.ms-powerpoint"}
+
+
+def sniff(data: bytes, name: str | None = None) -> tuple[str, str]:
+    """(mime type, extension) from the content; PDFs may have a little junk before %PDF-. Office files are told
+    apart by their inside (docx/xlsx/pptx) or, for old binary ones, by the file name (doc/xls/ppt)."""
     head = data[:1024]
     for magic, mime, ext in MAGIC:
         if head.startswith(magic) or (magic == b"%PDF-" and magic in head):
+            if ext == "zip":
+                import io
+                import zipfile
+
+                try:
+                    names = zipfile.ZipFile(io.BytesIO(data)).namelist()
+                except zipfile.BadZipFile:
+                    return mime, ext
+                for prefix, found in OOXML.items():
+                    if any(n.startswith(prefix) for n in names):
+                        return found
+            if ext == "bin" and name:
+                suffix = name.rsplit(".", 1)[-1].lower()
+                if suffix in OLE_BY_NAME:
+                    return OLE_BY_NAME[suffix], suffix
             return mime, ext
     low = head.lstrip().lower()
     if low.startswith((b"<!doctype html", b"<html")) or b"<html" in low[:300]:
@@ -30,11 +52,12 @@ def sniff(data: bytes) -> tuple[str, str]:
     return "application/octet-stream", "bin"
 
 
-def is_expected_type(data: bytes, expected: str | None) -> bool:
-    """expected is an extension like 'pdf' (or None = accept anything)."""
+def is_expected_type(data: bytes, expected, name: str | None = None) -> bool:
+    """expected: an extension like 'pdf', a list of them, or None (= anything except an HTML page)."""
+    got = sniff(data, name)[1]
     if not expected:
-        return True
-    return sniff(data)[1] == expected
+        return got != "html"
+    return got in ([expected] if isinstance(expected, str) else list(expected))
 
 
 class FileStore:

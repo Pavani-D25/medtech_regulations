@@ -31,7 +31,7 @@ from medtech.core.http import SourceBlocked
 from medtech.core.numbers import NumberMatch, NumberNormaliser
 from medtech.core.relevance import RelevanceClassifier, stronger
 from medtech.core.storage import FileStore, is_expected_type, sniff
-from medtech.core.text import extract_pdf, flatten
+from medtech.core.text import clean_title, extract_pdf, flatten
 from medtech.db.models import (
     Country,
     Document,
@@ -125,6 +125,7 @@ class Pipeline:
         self.numbers = NumberNormaliser(country_cfg["number_series"])
         self.extractor = FactExtractor(country_cfg, self.numbers)
         self.relevance = RelevanceClassifier(country_cfg)
+        self._extractors: dict = {}
 
     # -- run ------------------------------------------------------------------------------------------------------
     def run_source(self, source: BaseSource, refetch: bool = False) -> RunResult:
@@ -256,14 +257,15 @@ class Pipeline:
         except Exception as e:  # noqa: BLE001
             self._fail(si_id, f"download: {type(e).__name__}: {e}")
             raise ItemFailed(str(e)) from e
-        if not is_expected_type(data, item.expected_type):
-            got = sniff(data)[0]
+        name = item.original_name or (item.url or "").split("?")[0].rsplit("/", 1)[-1] or None
+        if not is_expected_type(data, item.expected_type, name):
+            got = sniff(data, name)[0]
             if got == "text/html" and source.http is not None:
                 source.http.check_gate_bytes(data, item.url)  # captcha/login -> SourceBlocked
             self._fail(si_id, f"expected {item.expected_type}, got {got} ({len(data)} bytes)")
             raise ItemFailed(f"unexpected file type {got}")
 
-        mime, ext = sniff(data)
+        mime, ext = sniff(data, name)
         digest, rel = self.store.save(data, ext)  # atomic; identical content is not rewritten
 
         with self.sessions() as s:
@@ -290,16 +292,21 @@ class Pipeline:
                      f: File, counts: dict) -> list[Document]:
         """Read every notification in the file's stored text and record documents, relevance and relations."""
         text = "\n".join(s.scalars(select(FilePage.text).where(FilePage.file_id == f.id).order_by(FilePage.page_no)))
-        facts_list = self.extractor.facts_all(text) if text.strip() else [Facts()]
+        extractor = self.extractor_for(source_cfg)
+        facts_list = extractor.facts_all(text) if text.strip() else [Facts()]
         file_notes = self._file_notes(text, facts_list, source_cfg)
         docs: list[Document] = []
         for facts in facts_list:
             use_hints = len(facts_list) == 1  # listing hints describe one row; never pin them on a 2nd notice
+            doc_type, draft, type_notes = self._classify_type(source_cfg, facts, item, text)
+            if facts.is_draft is None and draft is not None:
+                facts.is_draft = draft
             doc, created = self._resolve_document(s, country_id, facts, item if use_hints else _no_hints(item),
-                                                  si, f, source_cfg.get("default_doc_type"), file_notes)
+                                                  si, f, doc_type or source_cfg.get("default_doc_type"),
+                                                  file_notes + type_notes)
             if created:
                 counts["documents_new"] += 1
-            self._apply_relevance(doc, facts.segment_text or text)
+            self._apply_relevance(doc, facts.segment_text or text, facts.title, facts.lead_text)
             if s.get(DocumentFile, (doc.id, f.id)) is None:
                 s.add(DocumentFile(document_id=doc.id, file_id=f.id, source_item_id=si.id))
             s.flush()
@@ -350,29 +357,55 @@ class Pipeline:
                     counts["failed"] += 1
                     log.warning("reprocess item %s failed: %s", si_id, e)
         with self.sessions() as s:
+            counts["relations_repointed"] = self.recheck_relations(s, country_id)
             self.resolve_pending_relations(s, country_id)
         return counts
+
+    def recheck_relations(self, s: Session, country_id: int) -> int:
+        """Re-resolve the cited side of every text-derived relation (number + cited date first). Fixes links made
+        before the cited date was used; manual links are never touched."""
+        n = 0
+        rels = s.scalars(select(DocumentRelation).join(Document, Document.id == DocumentRelation.evidence_document_id)
+                         .where(Document.country_id == country_id, DocumentRelation.origin == "text")).all()
+        for rel in rels:
+            target = self._find_ref(s, country_id, rel.ref_series, rel.ref_number, rel.ref_year, rel.ref_date)
+            tid = target.id if target else None
+            side = "from_document_id" if rel.ref_side == "from" else "to_document_id"
+            if getattr(rel, side) != tid:
+                setattr(rel, side, tid)
+                n += 1
+        s.commit()
+        return n
 
     def _file_notes(self, text: str, facts_list: list[Facts], source_cfg: dict) -> list[str]:
         """Reasons to review every document read from this file."""
         notes = []
-        if len(facts_list) > 1:
-            notes.append("file holds %d notifications: %s" % (
-                len(facts_list), ", ".join(f.number.display for f in facts_list if f.number)))
-        marker = (self.cfg.get("facts") or {}).get("notification_marker")
+        marker = (self.extractor_for(source_cfg).cfg or {}).get("notification_marker")
+        # heading words close together count once: "NOTIFICATION NOTIFICATION ..." (overprinted bold text) or
+        # "NOTIFICATION <place>, the 11th October, 2019 CORRIGENDUM" (one notice, two heading words)
+        seen = None
         if marker and text.strip():
-            seen = len(re.findall(marker, flatten(text)))
-            if seen > len(facts_list):
-                notes.append(f"file shows {seen} notification headings but {len(facts_list)} notification(s) "
-                             f"were read; some may be missing")
+            seen, last_end = 0, -10**9
+            for m in re.finditer(marker, flatten(text)):
+                if m.start() - last_end > 80:
+                    seen += 1
+                last_end = m.end()
+        if len(facts_list) > 1:
+            complete = seen == len(facts_list) and all(f.number and f.notification_date for f in facts_list)
+            if not complete:  # every heading accounted for, each with a number and a date -> nothing to review
+                notes.append("file holds %d notifications (headings seen: %s): %s" % (
+                    len(facts_list), seen, ", ".join(f.number.display for f in facts_list if f.number)))
+        if seen is not None and seen > len(facts_list):
+            notes.append(f"file shows {seen} notification headings but {len(facts_list)} notification(s) "
+                         f"were read; some may be missing")
         if source_cfg.get("expects_number") and text.strip() and any(f.number is None for f in facts_list):
             notes.append("no official number found in the file text")
         if not text.strip():
             notes.append("file has no readable text (needs OCR)")
         return notes
 
-    def _apply_relevance(self, doc: Document, text: str) -> None:
-        r = self.relevance.classify(text)
+    def _apply_relevance(self, doc: Document, text: str, title: str | None = None, lead: str | None = None) -> None:
+        r = self.relevance.classify(text, title, lead)
         if r is None:
             return
         best = stronger(doc.relevance, r.status)
@@ -381,9 +414,45 @@ class Pipeline:
             if best == r.status:
                 doc.relevance_evidence = r.evidence or r.reason
                 doc.relevance_keywords = r.keywords
+                doc.extra = {**(doc.extra or {}), "relevance_reason": r.reason}
+
+    # -- per-source reading rules and document types ---------------------------------------------------------------
+    def extractor_for(self, source_cfg: dict) -> FactExtractor:
+        """The country's reading rules, with the source's own `facts:` keys (if any) laid over them."""
+        key = source_cfg.get("key")
+        if key not in self._extractors:
+            over = source_cfg.get("facts") or {}
+            if over:
+                cfg = {**self.cfg, "facts": {**(self.cfg.get("facts") or {}), **over}}
+                self._extractors[key] = FactExtractor(cfg, self.numbers)
+            else:
+                self._extractors[key] = self.extractor
+        return self._extractors[key]
+
+    def _classify_type(self, source_cfg: dict, facts: Facts, item: ListedItem, text: str):
+        """(doc_type, is_draft, notes) from the source's `doc_type_rules` / `draft_rules` (first match wins).
+        Only for documents without an official number; numbered ones take their series' type."""
+        rules = source_cfg.get("doc_type_rules")
+        if not rules or facts.number is not None:
+            return None, None, []
+        title = clean_title(item.raw_title) or ""
+        head = flatten(text)[:int(source_cfg.get("type_text_chars", 1500))]
+        section = (item.raw or {}).get("section")
+
+        def hit(rule: dict) -> bool:
+            if rule.get("section") and section not in rule["section"]:
+                return False
+            found = [re.search(p, t) for p, t in ((rule.get("title"), title), (rule.get("text"), head)) if p]
+            return (all(found) if rule.get("all") else any(found)) if found else True
+
+        doc_type = next((r["type"] for r in rules if hit(r)), None)
+        draft = True if any(hit(r) for r in source_cfg.get("draft_rules") or []) else None
+        notes = [] if doc_type else ["document type unclear (no type rule matched)"]
+        return doc_type or "other", draft, notes
 
     def _copy_listing(self, si: SourceItem, item: ListedItem) -> None:
         si.raw_title, si.raw_dates, si.url = item.raw_title, item.raw_dates or {}, item.url
+        si.title_clean = clean_title(item.raw_title)
         si.raw = {**(item.raw or {}), **{k: v for k, v in {
             "number_hint": item.number_hint, "notification_date_hint": item.notification_date_hint,
             "issue_date": item.issue_date, "publish_date": item.publish_date}.items() if v},
@@ -403,12 +472,43 @@ class Pipeline:
         return s.scalar(select(Document).where(Document.country_id == country_id, Document.number_series == n.series,
                                                Document.number == n.number, Document.year == year))
 
+    def _find_ref(self, s: Session, country_id: int, series: str, number: str, ref_year: int | None,
+                  ref_date: date | None) -> Document | None:
+        """The document a citation points to. 'No. 3, dated the 27th December, 2024' is matched on number +
+        exact notification date first (the number's year can be the next year, see number_year_basis); only then on
+        number + year, and never to a document whose own date contradicts the cited date."""
+        base = select(Document).where(Document.country_id == country_id, Document.number_series == series,
+                                      Document.number == number)
+        if ref_date is not None:
+            hit = s.scalars(base.where(Document.notification_date == ref_date)).all()
+            if len(hit) == 1:
+                return hit[0]
+        if ref_year is None:
+            return None
+        hit = s.scalar(base.where(Document.year == ref_year))
+        if hit is not None and ref_date is not None and hit.notification_date not in (None, ref_date):
+            return None
+        return hit
+
+    def _number_year(self, facts: Facts, item: ListedItem) -> tuple[int | None, str | None]:
+        """(year of the official number, where it came from). With number_year_basis (e.g. 'issue_date') the year
+        comes from that listing date: a notification dated 27 Dec 2024 but issued in the gazette on 1 Jan 2025 gets a
+        2025 number (S.O. 3(E))."""
+        basis = self.cfg.get("number_year_basis")
+        if basis and iso(getattr(item, basis, None)):
+            return iso(getattr(item, basis)).year, basis
+        if facts.year:
+            return facts.year, "notification_date"
+        return None, None
+
     def _resolve_document(self, s: Session, country_id: int, facts: Facts, item: ListedItem, si: SourceItem,
                           f: File, default_doc_type: str | None = None,
                           file_notes: list[str] | None = None) -> tuple[Document, bool]:
         notes: list[str] = list(file_notes or [])
         extra: dict = dict(facts.extra)
-        number, year = facts.number, facts.year
+        number = facts.number
+        year, year_src = self._number_year(facts, item)
+        basis = self.cfg.get("number_year_basis")
         listed = self.numbers.normalise(item.number_hint) if item.number_hint else None
         if number is None and listed is not None:
             number = listed
@@ -423,10 +523,40 @@ class Pipeline:
         if number is not None and year is None:
             fallback = hint_date or iso(item.issue_date) or iso(item.publish_date)
             if fallback:
-                year = fallback.year
+                year, year_src = fallback.year, "listing"
                 notes.append(f"year {year} taken from listing dates; no date found in the file text")
 
-        doc = self._find(s, country_id, number, year) if number is not None else None
+        doc = None
+        if number is not None:
+            if basis and year_src != basis:
+                # no gazette issue date (e.g. a regulator's copy): the same notice is the one with the same number AND
+                # the same notification date; a same-number document with another date is a different notice
+                if facts.notification_date:
+                    doc = self._find_ref(s, country_id, number.series, number.number, None, facts.notification_date)
+                if doc is not None:
+                    year = doc.year
+                else:
+                    clash = self._find(s, country_id, number, year)
+                    if clash is not None and clash.notification_date not in (None, facts.notification_date):
+                        notes.append(f"number {number.display} with year {year} already belongs to document "
+                                     f"{clash.id} (dated {clash.notification_date}); year left empty")
+                        year = None
+                    else:
+                        doc = clash
+                    if year is not None and doc is None:
+                        notes.append(f"number year {year} assumed from the notification date (no gazette issue date)")
+            else:
+                doc = self._find(s, country_id, number, year)
+            if doc is None:  # same notice already read from this very file under another year (rules changed)
+                doc = s.scalar(select(Document).join(DocumentFile, DocumentFile.document_id == Document.id).where(
+                    DocumentFile.file_id == f.id, Document.country_id == country_id,
+                    Document.number_series == number.series, Document.number == number.number))
+                if doc is not None and year is not None and doc.year != year:
+                    if self._find(s, country_id, number, year) is None:
+                        extra["year_changed_from"] = doc.year
+                        doc.year = year
+                    else:
+                        notes.append(f"year {year} for {number.display} is taken by another document")
         if doc is None and si.document_id:
             prev = s.get(Document, si.document_id)
             if prev is not None and (prev.number is None or number is None):
@@ -446,15 +576,17 @@ class Pipeline:
             "number": number.number if number else None,
             "number_display": number.display if number else None,
             "number_raw": number.raw if number else None,
-            "year": year,
+            "year": year if number is not None else None,  # a year belongs to an official number only
             "notification_date": facts.notification_date or hint_date,
             "is_draft": facts.is_draft,
             "issuing_body": facts.issuing_body,
-            "title": facts.title or item.raw_title,
+            "title": facts.title or clean_title(item.raw_title),
             "effective_date": facts.effective_date,
             "comment_deadline": facts.comment_deadline,
             "doc_type": (series_cfg or {}).get("doc_type") or item.doc_type_hint or default_doc_type,
         }
+        if year_src == basis and basis and doc.year is not None and year is not None and doc.year != year:
+            values["year"] = None  # handled above (moved if free, else noted); never reported as a plain conflict
         if facts.notification_date is None and hint_date:
             notes.append("notification date taken from the listing; not found in the file text")
         for k, v in values.items():
@@ -463,9 +595,14 @@ class Pipeline:
                 continue
             if cur is None:
                 setattr(doc, k, v)
+            elif k == "doc_type" and cur != v and number is not None and cur in (default_doc_type, "other"):
+                setattr(doc, k, v)  # a generic type given while the number was unread yields to the series type
             elif cur != v and k not in ("title", "number_raw"):
                 notes.append(f"{k}: stored {cur!r}, new file says {v!r}")
                 extra.setdefault("conflicts", []).append({"field": k, "stored": str(cur), "new": str(v)})
+        if doc.number is None and number is None and doc.year is not None:
+            extra["year_cleared"] = doc.year
+            doc.year = None
         for k, v in (("title_raw", item.raw_title), ("issue_date", iso(item.issue_date)),
                      ("publish_date", iso(item.publish_date))):
             if getattr(doc, k) is None and v is not None:
@@ -492,11 +629,14 @@ class Pipeline:
                 DocumentRelation.ref_series == r.ref.series, DocumentRelation.ref_number == r.ref.number,
                 DocumentRelation.ref_year.is_(None) if r.ref_year is None else DocumentRelation.ref_year == r.ref_year))
             if exists:
+                if exists.ref_date is None and r.ref_date is not None:
+                    exists.ref_date = r.ref_date
                 continue
-            target = self._find(s, country_id, r.ref, r.ref_year)
+            target = self._find_ref(s, country_id, r.ref.series, r.ref.number, r.ref_year, r.ref_date)
             rel = DocumentRelation(relation_type=r.relation_type, evidence_document_id=doc.id, evidence_file_id=f.id,
                                    ref_side=r.ref_side, ref_series=r.ref.series, ref_number=r.ref.number,
-                                   ref_year=r.ref_year, ref_raw=r.ref_raw, evidence_text=r.evidence)
+                                   ref_year=r.ref_year, ref_date=r.ref_date, ref_raw=r.ref_raw,
+                                   evidence_text=r.evidence, origin="text")
             if r.ref_side == "from":
                 rel.from_document_id, rel.to_document_id = (target.id if target else None), doc.id
             else:
@@ -512,11 +652,9 @@ class Pipeline:
                                    or_((DocumentRelation.ref_side == "from") & DocumentRelation.from_document_id.is_(None),
                                        (DocumentRelation.ref_side == "to") & DocumentRelation.to_document_id.is_(None))))
         for rel in pending:
-            if rel.ref_year is None:
+            if rel.ref_year is None and rel.ref_date is None:
                 continue
-            target = s.scalar(select(Document).where(
-                Document.country_id == country_id, Document.number_series == rel.ref_series,
-                Document.number == rel.ref_number, Document.year == rel.ref_year))
+            target = self._find_ref(s, country_id, rel.ref_series, rel.ref_number, rel.ref_year, rel.ref_date)
             if target is None:
                 continue
             if rel.ref_side == "from":

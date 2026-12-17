@@ -28,14 +28,27 @@ number_series:
     patterns:
       - '\bG\s*\.\s*S\s*\.\s*R\b\s*\.?\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*E\s*\)|E\b)?'
       - '\bGSR\s*\.?\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*E\s*\)|E\b)'   # also "GSR. 12(E)"
-    suffixes: {E: "(E)"}
+    # Hindi: "सा.का.नि. 349(अ)" (= G.S.R. 349(E)). Used only when a file has no English number at all (Hindi-only
+    # corrigenda, e.g. 1 May 2019). The text layer sometimes stores "नि" as "िन".
+    fallback_patterns:
+      - 'सा\s*\.?\s*का\s*\.?\s*(?:नि|िन)\s*\.?\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*अ\s*\))'
+    suffixes: {E: "(E)", "अ": "(E)"}
   - key: SO
     display: "S.O. {number}"
     doc_type: order
     patterns:
       - '\bS\s*\.\s*O\b\s*\.?\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*E\s*\)|E\b)?'
       - '\bSO\s*\.?\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*E\s*\)|E\b)'    # also "SO. 5041(E)" (Nov 2023)
-    suffixes: {E: "(E)"}
+    # Hindi: "का.आ. 227(अ)" (= S.O. 227(E)); fallback only, as above (e.g. 14 Jan 2021)
+    fallback_patterns:
+      - 'का\s*\.?\s*आ\s*\.?\s*(?P<num>\d{1,5})\s*(?P<suffix>\(\s*अ\s*\))'
+    suffixes: {E: "(E)", "अ": "(E)"}
+
+# The year of an official number is the year of the gazette ISSUE date, not of the notification date: S.O. 3(E) is
+# dated 27 Dec 2024 but was issued on 1 Jan 2025 and belongs to the 2025 series; S.O. 6409(E) is dated 31 Oct 2018,
+# issued 31 Dec 2018 and published 7 Jan 2019, and belongs to 2018 (checked on 37 such cases, step 4). Copies
+# without an issue date (CDSCO) are matched on number + notification date instead.
+number_year_basis: issue_date
 
 # Month misspellings printed in real notifications (exact strings only; e.g. S.O. 3772(E) of 21 Oct 2019 says
 # "Ocotber", G.S.R. 64(E) of 30 Jan 2023 says "Janruary"). Anything else unreadable stays NULL.
@@ -45,14 +58,20 @@ month_names: {Ocotber: 10, Janruary: 1}
 # Reading facts from the gazette text (patterns run on whitespace-flattened text).
 facts:
   # own number follows "NOTIFICATION New Delhi, the <date>" (some files: "Notification New Delhi, 16 February, 2026.")
-  number_anchor: '\bNOTIFICATION\b|\bNotification(?=\s+New Delhi)'
+  # corrigenda are headed CORRIGENDUM / CORRIGENDA (S.O. 4972-4974(E), 25 Sep 2018; S.O. 4440(E), 28 Oct 2020)
+  number_anchor: '\bNOTIFICATION\b|\bCORRIGEND(?:UM|A)\b|\bNotification(?=\s+New Delhi)'
   number_window: 400
   # A notification's own number is followed by ".—" (every sample: "G.S.R. 743(E).— Whereas",
   # "S.O. 6380(E).— In exercise"); cited numbers are followed by ", dated". One file can hold several.
   # The dash can follow "(E)" directly ("S.O. 3769(E)— In exercise", Aug 2025); a plain hyphen needs the dot.
-  own_number_follow: '\s*\.?\s*[—–―‒]|\s*\.\s*-{1,2}|\s*\.\s+(?=(?:Whereas|WHEREAS|In exercise|IN EXERCISE|The following|In pursuance|In supersession)\b)'
+  # Some PDFs overprint bold text 4 times in the text layer: "S.O. 4482(E). (E). (E). (E).—Whereas" (Sept 2018).
+  own_number_follow: '(?:\s*\.\s*\((?:\s*E\s*|\s*अ\s*)\)){0,4}(?:\s*\.?\s*[—–―‒]|\s*\.\s*-{1,2}|\s*\.\s+(?=(?:Whereas|WHEREAS|In exercise|IN EXERCISE|The following|In pursuance|In supersession)\b))'
   own_number_lookback: 400
-  notification_marker: '\bNOTIFICATIONS?\b|\bNotification(?=\s+New Delhi)'   # more headings than read -> review
+  # the notice's opening (used by relevance) ends at its first "namely" / ";" / ":-" (e.g. before a list of
+  # nominees whose job titles mention medical devices, as in S.O. 3(E) of 27 Dec 2024)
+  lead_chars: 600
+  lead_end: '(?i)\bnamely\b|;|:-'
+  notification_marker: '\bNOTIFICATIONS?\b|\bCORRIGEND(?:UM|A)\b|\bNotification(?=\s+New Delhi)'   # more headings than read -> review
   dates:
     notification_date:
       # Spellings seen in the PDFs (2017-2026): "the 14th August, 2026", "16 February, 2026", "27th March , 2025",
@@ -92,6 +111,32 @@ relevance:
   strong:
     - '(?i)\bmedical\s+devices?\b'
     - '(?i)\bin[\s-]*vitro\s+diagnostics?\b'
+  # A strong phrase makes a document in_scope only if it is in the notice's own title or opening, or occurs at least
+  # twice; one passing mention in a document about something else (e.g. a nominee's job title) -> needs_review.
+  min_strong_mentions: 2
+  # Devices notified as drugs: orders under section 3(b)(iv) of the Drugs and Cosmetics Act that name devices
+  # ("In pursuance of sub-clause (iv) of clause (b) of section 3 ... the following devices ..."). Spellings seen:
+  # "sub-clause (iv) of clause (b) of section 3", "sub clause iv of clause b of section 3", "section 3(b)(iv)".
+  sequences:
+    - name: devices notified as drugs (D&C Act s.3(b)(iv))
+      patterns:
+        - '(?i)sub[\s-]*clause\s*\(?\s*iv\s*\)?\s*,?\s*of\s+clause\s*\(?\s*b\s*\)?\s*,?\s*of\s+section\s*3\b|section\s*3\s*\(\s*b\s*\)\s*\(\s*iv\s*\)|clause\s*\(\s*b\s*\)\s*\(\s*iv\s*\)\s*of\s+section\s*3\b'
+        - '(?i)\bdevices?\b'
+      within: 1500
+  # A device name alone (no "medical device" phrase, no 3(b)(iv) order) -> needs_review, never in_scope.
+  device_names:
+    - '(?i)\bcatheters?\b'
+    - '(?i)\bstents?\b'
+    - '(?i)\bimplants?\b|\bimplantable\b'
+    - '(?i)\bsyringes?\b'
+    - '(?i)\bglucomet(?:er|re)s?\b'
+    - '(?i)\bthermomet(?:er|re)s?\b'
+    - '(?i)\bnebuli[sz]ers?\b'
+    - '(?i)\bcondoms?\b'
+    - '(?i)\bblood\s+bags?\b'
+    - '(?i)\bsurgical\s+gloves?\b'
+    - '(?i)\bx[\s-]?rays?\b'
+    - '\bMRI\b|(?i:\bmagnetic\s+resonance\b)'
   weak:
     - '(?i)\bdevices?\b'
     - 'चिकित्सा\s*(?:उपकरण|युक्ति)'

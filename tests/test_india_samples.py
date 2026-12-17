@@ -40,7 +40,9 @@ def test_egazette_samples_dates_and_drafts(india_pipeline, india_cfg, sessions):
         assert doc.is_draft is True
         assert doc.notification_date == dt.date(2026, 4, 10)
         assert doc.extra["comment_period_days"] == "thirty"
-    assert all(x.review_status == "auto" for x in d.values())
+    # local files carry no gazette issue date, so the number's year is (honestly) only assumed
+    assert all(x.review_notes == "number year 2026 assumed from the notification date (no gazette issue date)"
+               for x in d.values())
     with sessions() as s:
         assert all(f.text_status == "text" and f.mime_type == "application/pdf" for f in s.scalars(select(File)))
         assert s.query(FilePage).count() == 3 + 5 + 3 + 5

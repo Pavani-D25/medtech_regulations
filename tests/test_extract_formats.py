@@ -111,3 +111,12 @@ def test_draft_link_via_vide_notification_wording(india_cfg):
     [r] = f.relations
     assert (r.relation_type, r.ref.display, r.ref_year) == ("finalised_as", "G.S.R. 729(E)", 2021)
     assert r.evidence.startswith("Whereas a draft of certain rules")
+
+
+def test_overprinted_bold_number_is_read(india_cfg):
+    # Sept 2018 FDC file: the text layer repeats bold text 4 times
+    text = ("NOTIFICATION NOTIFICATION NOTIFICATION NOTIFICATION New Delhi, the 7th September, 2018 S.O. 4482 S.O. "
+            "4482 S.O. 4482 S.O. 4482(E). (E). (E). (E).—Whereas the Central Government is satisfied" + BODY +
+            " NOTIFICATION NOTIFICATION New Delhi, the 7th September, 2018 S.O. 4483(E).—Whereas the use" + BODY)
+    fs = FactExtractor(india_cfg).facts_all(text)
+    assert [f.number.display for f in fs] == ["S.O. 4482(E)", "S.O. 4483(E)"]

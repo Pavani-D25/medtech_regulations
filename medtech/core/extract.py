@@ -63,6 +63,7 @@ class Relation:
     ref_raw: str
     ref_year: int | None
     evidence: str
+    ref_date: date | None = None
 
 
 @dataclass
@@ -77,6 +78,7 @@ class Facts:
     extra: dict = field(default_factory=dict)
     relations: list[Relation] = field(default_factory=list)
     segment_text: str = ""  # the part of the file this notification occupies (whole text if not split)
+    lead_text: str = ""  # the opening of the notice right after its own number (what it is about)
 
     @property
     def year(self) -> int | None:
@@ -102,6 +104,14 @@ class FactExtractor:
         self.relations = [(r, re.compile(r["pattern"])) for r in self.rel_cfg]
         self.follow = re.compile(self.cfg["own_number_follow"]) if self.cfg.get("own_number_follow") else None
         self.lookback = int(self.cfg.get("own_number_lookback", 400))
+        # strict: a document's number must START a notification (own_number_follow); used for sources whose files
+        # usually only cite numbers (e.g. a regulator's circular quoting a rule), so a citation never becomes identity
+        self.strict = self.cfg.get("number_mode") == "strict"
+        fb = NumberNormaliser(country_cfg["number_series"], fallback=True)
+        self.fallback_numbers = fb if fb.series and any(p for _, p in fb.series) else None
+        self.lead_chars = int(self.cfg.get("lead_chars", 600))
+        # the opening clause ends here (e.g. at "namely" before a list of names); keeps lists out of the lead
+        self.lead_end = re.compile(self.cfg["lead_end"]) if self.cfg.get("lead_end") else None
 
     def _date(self, pats: list[re.Pattern], text: str, start: int = 0) -> date | None:
         for p in pats:
@@ -125,12 +135,12 @@ class FactExtractor:
             hit = self.numbers.first(text)
         return hit, start
 
-    def own_numbers(self, text: str) -> list[NumberMatch]:
+    def own_numbers(self, text: str, numbers: NumberNormaliser | None = None) -> list[NumberMatch]:
         """Numbers that start a notification (per own_number_follow), first occurrence of each."""
         if not self.follow:
             return []
         out, seen = [], set()
-        for n in self.numbers.find_all(text):
+        for n in (numbers or self.numbers).find_all(text):
             if self.follow.match(text, n.end) and (n.series, n.number) not in seen:
                 seen.add((n.series, n.number))
                 out.append(n)
@@ -165,6 +175,7 @@ class FactExtractor:
             f.notification_date = make_date(m.group("day"), m.group("month"), m.group("year"), self.month_names)
         if f.notification_date is None:
             f.notification_date = self._date(self.dates.get("notification_date", []), seg)
+        f.lead_text = self._lead(text[n.end:min(end, n.end + self.lead_chars)])
         self._fill(f, seg, text)
         return f
 
@@ -172,11 +183,27 @@ class FactExtractor:
         text = flatten(raw_text)
         f = Facts(segment_text=text)
         own = self.own_numbers(text)
-        f.number, start = (own[0], max(0, own[0].start - self.lookback)) if own else self.own_number(text)
+        if own:
+            f.number, start = own[0], max(0, own[0].start - self.lookback)
+        elif self.strict:  # only a number that starts a notice counts; a cited number never becomes the document's
+            f.number, start = None, 0
+        else:
+            f.number, start = self.own_number(text)
+        if f.number is None and self.fallback_numbers is not None:  # e.g. a Hindi-only file
+            own_fb = self.own_numbers(text, self.fallback_numbers)
+            f.number = own_fb[0] if own_fb else (None if self.strict else self.fallback_numbers.first(text))
+            if f.number is not None:
+                start = max(0, f.number.start - self.lookback)
         f.notification_date = self._date(self.dates.get("notification_date", []), text, start) or \
             self._date(self.dates.get("notification_date", []), text)
+        f.lead_text = self._lead(text[f.number.end:f.number.end + self.lead_chars] if f.number
+                                 else text[:self.lead_chars])
         self._fill(f, text, text)
         return f
+
+    def _lead(self, s: str) -> str:
+        m = self.lead_end.search(s) if self.lead_end else None
+        return s[:m.start()] if m else s
 
     def _fill(self, f: Facts, text: str, whole: str) -> None:
         """Draft status, issuing body, title, extras and relations from `text` (body falls back to `whole`)."""
@@ -216,7 +243,8 @@ class FactExtractor:
                     evidence = sentence_around(text, m.start("evidence"), m.end(), left_fixed=True)
                 else:
                     evidence = sentence_around(text, m.start(), m.end())
-                out.append(Relation(rc["type"], rc.get("ref_side", "to"), ref, m.group("ref"), year, evidence))
+                out.append(Relation(rc["type"], rc.get("ref_side", "to"), ref, m.group("ref"), year, evidence,
+                                    ref_date))
         return out
 
 

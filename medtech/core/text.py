@@ -56,3 +56,25 @@ def extract_pdf(data: bytes) -> Extracted:
 def flatten(text: str) -> str:
     """Collapse all whitespace (incl. line breaks) to single spaces, for sentence-level patterns."""
     return re.sub(r"\s+", " ", text).strip()
+
+
+_MOJIBAKE = re.compile(r"[\u00c2-\u00f4][\u0080-\u00bf]{1,3}")
+_INVISIBLE = re.compile(r"[\u200b-\u200f\u2060\ufeff\u00ad]")
+
+
+def clean_title(raw: str | None) -> str | None:
+    """A copy of a listing title with encoding damage repaired: UTF-8 text that was decoded as Latin-1 somewhere
+    ("â\x80\x8b" -> zero-width space), invisible characters removed, spaces collapsed. The raw title is always kept
+    separately; this only feeds display and matching."""
+    if raw is None:
+        return None
+
+    def fix(m: re.Match) -> str:
+        try:
+            return m.group(0).encode("latin-1").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            return m.group(0)
+
+    s = _MOJIBAKE.sub(fix, raw)
+    s = _INVISIBLE.sub("", s)
+    return re.sub(r"\s+", " ", s).strip() or None

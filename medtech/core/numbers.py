@@ -10,6 +10,8 @@ Config shape (per country):
           - '...'
         suffixes: {"X": "(X)"}         # optional: normalise the captured suffix (key = suffix with
                                        # spaces/brackets removed, upper-case) -> text appended to the number
+        fallback_patterns: ['...']     # optional: another script/language, used ONLY when a text has no match
+                                       # for any series' main patterns (see NumberNormaliser(fallback=True))
 
 Whitespace in the text (including line breaks) is matched by the patterns' own \\s, so a number split across a
 line break is found as long as the pattern allows \\s there.
@@ -32,11 +34,11 @@ class NumberMatch:
 
 
 class NumberNormaliser:
-    def __init__(self, series_config: list[dict]):
+    def __init__(self, series_config: list[dict], fallback: bool = False):
         self.series = []
         for s in series_config:
             flags = 0 if s.get("case_sensitive", True) else re.I
-            pats = [re.compile(p, flags) for p in s["patterns"]]
+            pats = [re.compile(p, flags) for p in (s.get("fallback_patterns") or [] if fallback else s["patterns"])]
             for p in pats:
                 if "num" not in p.groupindex:
                     raise ValueError(f"series {s['key']}: pattern without (?P<num>...): {p.pattern}")

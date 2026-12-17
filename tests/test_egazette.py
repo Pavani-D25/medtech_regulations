@@ -317,7 +317,8 @@ def test_file_with_two_notifications_gives_two_documents(sessions, store, india_
                          .order_by(Document.number)).all()
         assert [(d.number_display, str(d.notification_date), d.relevance) for d in docs] == [
             ("G.S.R. 101(E)", "2026-03-03", "in_scope"), ("G.S.R. 102(E)", "2026-03-04", "out_of_scope")]
-        assert all("file holds 2 notifications" in d.review_notes for d in docs)
+        # 2 headings, 2 notifications, each with number and date: nothing to review
+        assert all(d.review_status == "auto" and d.review_notes is None for d in docs)
 
 
 def test_more_headings_than_notifications_needs_review(sessions, store, india_cfg, eg_cfg):

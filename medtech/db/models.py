@@ -155,6 +155,7 @@ class SourceItem(Base):
     source_id: Mapped[int] = mapped_column(ForeignKey("source.id"), index=True)
     source_key: Mapped[str] = mapped_column(Text)
     raw_title: Mapped[str | None] = mapped_column(Text)
+    title_clean: Mapped[str | None] = mapped_column(Text)  # raw_title with encoding damage repaired (raw kept)
     raw_dates: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     url: Mapped[str | None] = mapped_column(Text)
     raw: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
@@ -212,5 +213,8 @@ class DocumentRelation(Base):
     ref_number: Mapped[str | None] = mapped_column(String(50))
     ref_year: Mapped[int | None] = mapped_column(Integer)
     ref_raw: Mapped[str | None] = mapped_column(Text)
+    ref_date: Mapped[date | None] = mapped_column(Date)  # date given with the citation ("dated the 10th April, 2026")
     evidence_text: Mapped[str] = mapped_column(Text)
+    origin: Mapped[str] = mapped_column(String(10), server_default="text")  # text (found in a file) | manual
+    note: Mapped[str | None] = mapped_column(Text)  # e.g. who confirmed a manual link and why
     created_at: Mapped[datetime] = _now()

@@ -7,6 +7,7 @@
         [--refetch] re-download every listed item;  [--search KEY] one configured search only
   import-folder --country X --path P   load local files (e.g. samples/) through the same pipeline
   reprocess --country X --source Y   re-read stored files with the current rules (no download)
+  link --country X --from N --from-date D --to N --to-date D --note "..."   manual relation (confirmed by a person)
   status [--country X]        last run and counts per source
 """
 
@@ -100,6 +101,54 @@ def cmd_reprocess(args) -> int:
     return 0
 
 
+def cmd_link(args) -> int:
+    """Add a manual relation between two documents (found by number + exact notification date). Text-derived
+    relations are never changed; a pending one citing the same number gets a note pointing to the manual link."""
+    from datetime import date
+
+    from medtech.core.numbers import NumberNormaliser
+    from medtech.db.models import DocumentRelation
+
+    cfg = load_country(args.country)
+    norm = NumberNormaliser(cfg["number_series"])
+    with _sessions()() as s:
+        code = cfg["code"]
+
+        def find(raw: str, day: str):
+            n = norm.normalise(raw)
+            if n is None:
+                raise SystemExit(f"not a number for {cfg['name']}: {raw!r}")
+            rows = s.execute(select(Document).join(Country, Country.id == Document.country_id).where(
+                Country.code == code, Document.number_series == n.series, Document.number == n.number,
+                Document.notification_date == date.fromisoformat(day))).scalars().all()
+            if len(rows) != 1:
+                raise SystemExit(f"{n.display} dated {day}: {len(rows)} documents found, need exactly 1")
+            return rows[0]
+
+        src, dst = find(args.from_number, args.from_date), find(args.to_number, args.to_date)
+        existing = s.scalar(select(DocumentRelation).where(
+            DocumentRelation.origin == "manual", DocumentRelation.from_document_id == src.id,
+            DocumentRelation.to_document_id == dst.id, DocumentRelation.relation_type == args.type))
+        if existing:
+            print(f"already linked (relation {existing.id})")
+            return 0
+        rel = DocumentRelation(relation_type=args.type, from_document_id=src.id, to_document_id=dst.id,
+                               evidence_document_id=dst.id, ref_side="from", ref_series=src.number_series,
+                               ref_number=src.number, ref_year=src.year, ref_date=src.notification_date,
+                               ref_raw=src.number_display, origin="manual", note=args.note,
+                               evidence_text=args.evidence or args.note)
+        s.add(rel)
+        s.flush()
+        for pending in s.scalars(select(DocumentRelation).where(
+                DocumentRelation.evidence_document_id == dst.id, DocumentRelation.origin == "text",
+                DocumentRelation.ref_number == src.number, DocumentRelation.from_document_id.is_(None))):
+            pending.note = f"unresolved as written; see manual relation {rel.id}"
+        s.commit()
+        print(f"manual relation {rel.id}: {src.number_display} ({src.notification_date}) -[{args.type}]-> "
+              f"{dst.number_display} ({dst.notification_date})")
+    return 0
+
+
 def cmd_status(args) -> int:
     with _sessions()() as s:
         q = select(Source, Country).join(Country, Country.id == Source.country_id).order_by(Country.code, Source.key)
@@ -172,6 +221,16 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--country", required=True)
     a.add_argument("--source", required=True)
     a.set_defaults(fn=cmd_reprocess)
+    a = sub.add_parser("link", help="add a manual relation confirmed by a person")
+    a.add_argument("--country", required=True)
+    a.add_argument("--from", dest="from_number", required=True, help="e.g. 'S.O. 877(E)'")
+    a.add_argument("--from-date", required=True, help="notification date of the 'from' document, YYYY-MM-DD")
+    a.add_argument("--to", dest="to_number", required=True)
+    a.add_argument("--to-date", required=True)
+    a.add_argument("--type", default="finalised_as")
+    a.add_argument("--note", required=True, help="who confirmed it and why")
+    a.add_argument("--evidence", help="the text that supports the link (default: the note)")
+    a.set_defaults(fn=cmd_link)
     a = sub.add_parser("status", help="show runs and counts")
     a.add_argument("--country")
     a.set_defaults(fn=cmd_status)

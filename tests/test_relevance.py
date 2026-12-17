@@ -1,4 +1,6 @@
-"""Relevance from file text (keywords from india.yaml) and the number-suffix collision report."""
+"""Relevance from file text (keywords and rules from india.yaml) and the number-suffix collision report."""
+
+import pytest
 
 from medtech.cli import suffix_collisions
 from medtech.core.relevance import RelevanceClassifier, stronger
@@ -7,15 +9,57 @@ from medtech.db.models import Country, Document
 FILLER = " The Central Government hereby makes the following rules, namely the rules shall apply." * 5
 
 
-def test_strong_keyword_is_in_scope(india_cfg):
-    r = RelevanceClassifier(india_cfg).classify("Rules further to amend the Medical\nDevices Rules, 2017." + FILLER)
+def test_strong_keyword_twice_is_in_scope(india_cfg):
+    r = RelevanceClassifier(india_cfg).classify("Rules further to amend the Medical\nDevices Rules, 2017." + FILLER +
+                                                " Licences for medical devices.")
     assert r.status == "in_scope" and r.keywords == ["medical devices"]
     assert "Medical Devices Rules, 2017" in r.evidence
 
 
+def test_single_mention_in_title_or_opening_is_in_scope(india_cfg):
+    c = RelevanceClassifier(india_cfg)
+    text = "Rules further to amend the Medical Devices Rules, 2017." + FILLER
+    assert c.classify(text, title="Medical Devices (Amendment) Rules, 2026").status == "in_scope"
+    assert c.classify(text, lead="Whereas a draft of rules to amend the Medical Devices Rules").status == "in_scope"
+
+
+def test_single_passing_mention_needs_review(india_cfg):
+    # e.g. S.O. 3(E) of 27 Dec 2024: a nominee's job title "Head, Medical Devices & Technology Cell"
+    r = RelevanceClassifier(india_cfg).classify(
+        "Nominations to the Governing Body of NBEMS: Dr A, Head, Medical Devices & Technology Cell - Member." + FILLER,
+        title=None, lead="In exercise of the powers conferred, the Central Government nominates the following")
+    assert r.status == "needs_review" and "passing mention" in r.reason
+
+
 def test_in_vitro_diagnostic_is_in_scope(india_cfg):
-    r = RelevanceClassifier(india_cfg).classify("licence for in-vitro diagnostic kits" + FILLER)
+    r = RelevanceClassifier(india_cfg).classify("licence for in-vitro diagnostic kits" + FILLER,
+                                                lead="licence for in-vitro diagnostic kits")
     assert r.status == "in_scope"
+
+
+@pytest.mark.parametrize("phrase", [
+    "In pursuance of sub-clause (iv) of clause (b) of section 3 of the Drugs and Cosmetics Act, 1940",
+    "In pursuance of sub clause iv of clause b of section 3 of the Drugs and Cosmetics Act",
+    "under section 3(b)(iv) of the Drugs and Cosmetics Act, 1940",
+    "In pursuance of sub-clause(iv) of clause(b) of section 3 of the said Act"])
+def test_devices_notified_as_drugs_are_in_scope(india_cfg, phrase):
+    r = RelevanceClassifier(india_cfg).classify(
+        phrase + ", the Central Government hereby specifies the following devices intended for use in human beings "
+        "as drugs, namely: nebulizer, blood pressure monitoring device." + FILLER)
+    assert r.status == "in_scope" and r.reason.startswith("matched rule")
+
+
+def test_section_3b_iv_without_devices_is_not_automatically_in_scope(india_cfg):
+    r = RelevanceClassifier(india_cfg).classify("In pursuance of sub-clause (iv) of clause (b) of section 3, the "
+                                                "Central Government specifies the following substances." + FILLER)
+    assert r.status != "in_scope"
+
+
+@pytest.mark.parametrize("name", ["catheter", "coronary stents", "X-ray unit", "MRI scanner", "blood bags",
+                                  "glucometer", "surgical gloves", "nebulizer", "condoms", "implantable"])
+def test_device_name_alone_needs_review(india_cfg, name):
+    r = RelevanceClassifier(india_cfg).classify(f"Price of {name} is fixed." + FILLER)
+    assert (r.status, r.reason) == ("needs_review", "device name(s) only")
 
 
 def test_weak_word_only_needs_review(india_cfg):
